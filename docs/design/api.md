@@ -1,0 +1,107 @@
+# API の設計
+
+画面（SPA）と同じオリジンの `/api` に置く JSON の API。Worker が受け、ルーティングは Hono、入力の検査は zod で行う。
+
+## 共通の決まり
+
+| 項目 | 決定 |
+| --- | --- |
+| 認証 | ログインのセッションは HttpOnly・Secure・SameSite=Lax の Cookie。整理券と入場トークンも Cookie（[waiting-room.md](waiting-room.md)） |
+| CSRF | 状態を変える要求は `Content-Type: application/json` に限り、`Origin` が自分のオリジンでなければ 403 |
+| 冪等キー | 何かを作る POST（仮押さえ・注文・決済の試行）は `Idempotency-Key` ヘッダ（UUID）が必須。同じキーの送り直しには最初の応答をそのまま返し、同じキーで中身が違えば 422 |
+| エラー | `application/problem+json`（RFC 9457）。`type`・`title`・`status` に加え、画面が分岐に使う `code` を持つ |
+| 混雑 | 流量の上限は 429、混雑・一時停止は 503。どちらも `Retry-After` を付け、画面はゆらぎを足して待ってから送り直す |
+| キャッシュ | 公演の情報など誰に返しても同じものは `Cache-Control: public, s-maxage=…` で拠点にキャッシュする。本人の情報は `private, no-store` |
+| 版 | 当面は版を URL に入れない。外部から呼ばれるようになったら、壊す変更は新しいパスに出す |
+
+## エンドポイント
+
+### ログイン
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `POST /api/auth/login-codes` | `{ email, turnstileToken }` → 202。ワンタイムコードをメールで送る（手元はログへ） |
+| `POST /api/auth/sessions` | `{ email, code }` → 204。セッションの Cookie を発行 |
+| `DELETE /api/auth/sessions/current` | 204。ログアウト |
+| `GET /api/me` | 本人の情報 |
+
+### 公演（キャッシュする）
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `GET /api/events` | 公演の一覧 |
+| `GET /api/events/{eventId}` | 公演と、その日程の一覧 |
+| `GET /api/performances/{performanceId}` | 日程・会場・席種・価格・販売の状態 |
+
+### 待合室
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `POST /api/performances/{performanceId}/queue` | `{ turnstileToken }` → 201。整理券を発行（既に持っていれば同じものを返す） |
+| `GET /api/performances/{performanceId}/queue` | 状況を返す。入場したら入場トークンの Cookie を発行する |
+
+```json
+{ "state": "waiting", "ahead": 12480, "etaSeconds": 62, "pollAfterMs": 28000 }
+```
+
+`state` は `before_sale`（受付中・開始前）・`waiting`・`admitted`・`paused`・`sold_out`・`closed`。
+
+### 購入（入場トークンが要る）
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `POST /api/performances/{performanceId}/shopping` | 入場トークンを消費し、購入中の状態を始める → 201 `{ expiresAt }` |
+| `GET /api/performances/{performanceId}/sections` | 区画ごとの残りの目安 |
+| `GET /api/performances/{performanceId}/sections/{sectionId}/seats` | 区画の空席（1 秒の写し） |
+| `POST /api/performances/{performanceId}/holds` | 仮押さえ。指定席は `{ seats: [seatId…] }`、自由席は `{ ticketTypeId, quantity }` |
+| `DELETE /api/holds/{holdId}` | 仮押さえを手放す → 204 |
+
+仮押さえの応答:
+
+```json
+{
+  "holdId": "h_01JF…",
+  "expiresAt": "2027-01-15T10:10:00Z",
+  "items": [{ "seatId": "…", "ticketTypeId": "…", "priceYen": 9800 }],
+  "totalYen": 19600
+}
+```
+
+席が取られていたとき（409）:
+
+```json
+{
+  "type": "/problems/seat-taken",
+  "title": "選んだ席は先に押さえられました",
+  "status": 409,
+  "code": "seat_taken",
+  "unavailableSeats": ["…"]
+}
+```
+
+ほかの `code`: `limit_exceeded`（1アカウントの上限・422）、`not_admitted`（入場トークンが無い・期限切れ・401）、`sold_out`（409）、`sale_paused`（503）。
+
+### 注文と決済
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `POST /api/orders` | `{ holdId }` → 201。注文を `pending_payment` で作り、仮押さえを延ばし、決済を始める。決済サービスの画面に渡す値を返す |
+| `GET /api/orders/{orderId}` | 注文の状態。決済の後、画面はこれを問い合わせて結果を待つ |
+| `POST /api/orders/{orderId}/payments` | 決済のやり直し（期限内だけ） |
+| `POST /api/orders/{orderId}/cancel` | 取りやめ → 202。先に決済を取り消してから仮押さえを手放す |
+| `POST /api/webhooks/payments/{provider}` | 決済サービスからの通知。署名を確かめ、`payment_events` に記録して Queues に渡し、2xx を返す。記録できなければ 5xx（相手の再送に任せる） |
+
+決済の結果は、決済サービスの画面から戻ってきたこと（リダイレクト）では決めない。戻り先は `GET /api/orders/{orderId}` を問い合わせるだけ。
+
+### チケットと入場
+
+| メソッドとパス | 内容 |
+| --- | --- |
+| `GET /api/me/tickets` | 本人のチケットの一覧 |
+| `GET /api/tickets/{ticketId}` | QR コードの中身（署名つき）を含むチケット |
+| `GET /api/gate/keys` | 入場口が QR の署名を確かめるための公開鍵（鍵の ID つき） |
+| `POST /api/gate/scans` | 入場口が使用済みのチケットをまとめて送る（入場口の端末の認証が要る） |
+
+### 運営
+
+公演と席種の登録、販売の一時停止と再開、返金。運営の認証（Cloudflare Access の後ろに置く）と監査ログを伴う。詳しくは実装の段で決める。

@@ -1,0 +1,160 @@
+# 購入・仮押さえ・決済の状態遷移
+
+決済とチケットの確定を、1本の同期処理にしない。購入者の画面は「決済を始める」までで返し、確定は決済サービスからの通知を Queues で受けて進める。
+状態の更新はすべて「遷移元を条件にした更新」で行い、同じ通知や同じ操作が何度来ても結果が変わらないようにする。
+
+## 全体の流れ
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor B as 購入者
+  participant W as Worker（API）
+  participant Q as QueueShard / QueueCoordinator
+  participant S as ShopperSession
+  participant I as SeatSection / StockPool
+  participant P as PostgreSQL
+  participant PSP as 決済サービス
+  participant MQ as Queues
+
+  B->>W: 待合室に参加（Turnstile・ログイン）
+  W->>Q: 整理券を作る（score を付ける）
+  loop 入場まで（間隔はサーバーが指定）
+    B->>W: 状況を問い合わせる
+    W->>Q: score が境界の内側か
+  end
+  Q-->>B: 入場トークン（短命・1回だけ）
+  B->>W: 席を選んで仮押さえ（入場トークン・冪等キー）
+  W->>S: 入場トークンを消費し、上限を判定
+  S->>I: hold（席ごとに1件ずつ順に判定）
+  I-->>B: 仮押さえ（期限 10 分）
+  B->>W: 決済へ進む（冪等キー）
+  W->>S: 仮押さえを 20 分まで延長
+  W->>P: 注文を作る（pending_payment）・決済の試行を作る
+  W->>PSP: 決済を作る（ProviderGate で枠を取る・冪等キー＝payments.id）
+  PSP-->>B: カード入力・3-D セキュア
+  PSP->>W: 通知（署名つき）
+  W->>P: payment_events に記録（一意。重複は捨てる）
+  W->>MQ: 確定の依頼
+  MQ->>I: commit（仮押さえを sold へ）
+  MQ->>P: 注文を confirmed へ・tickets を作る（1トランザクション）
+  MQ->>MQ: outbox から発券の通知・メール
+  B->>W: 注文の状態を問い合わせる → チケット
+```
+
+## 注文（PostgreSQL の `orders.status`）
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending_payment: 決済へ進む
+  pending_payment --> confirmed: 決済成功 かつ commit 成功
+  pending_payment --> refund_pending: 決済成功 だが commit 失敗（仮押さえが既に無い）
+  pending_payment --> canceled: 購入者が取りやめ（先に決済を取り消す）
+  pending_payment --> expired: 期限切れ かつ 決済を取り消せた／未決済
+  pending_payment --> reconciling: 期限切れ だが 決済の結果が分からない
+  reconciling --> confirmed: 照合で成功 かつ commit 成功
+  reconciling --> refund_pending: 照合で成功 だが commit 失敗
+  reconciling --> expired: 照合で失敗・取り消し
+  confirmed --> refund_pending: 公演中止・運営による取り消し
+  refund_pending --> refunded: 返金の完了
+  confirmed --> [*]
+  expired --> [*]
+  canceled --> [*]
+  refunded --> [*]
+```
+
+- 決済の1回の失敗（カードの拒否など）では、注文は `pending_payment` のまま。期限までは同じ注文で決済をやり直せる（決済の試行は `payments` に1行ずつ）。
+- 期限で注文を閉じるときは、**先に決済サービスで決済を取り消す**。取り消せなければ（既に成功していれば）確定の流れへ回す。期限の後に成功が届いて席が宙に浮く経路を、ここで閉じる。
+- `refund_pending` は返金の依頼を outbox に積み、返金が終わったら `refunded` にする。返金の冪等キーは `refunds.id`。
+
+## 決済の試行（`payments.status`）
+
+```mermaid
+stateDiagram-v2
+  [*] --> created: 決済サービスに作成
+  created --> requires_action: 3-D セキュアなど
+  requires_action --> processing
+  created --> processing
+  processing --> succeeded
+  processing --> failed
+  requires_action --> failed
+  created --> canceled: 注文の期限・取りやめ
+  requires_action --> canceled
+  processing --> unknown: 通知が来ない・問い合わせが失敗
+  unknown --> succeeded: 照合
+  unknown --> failed: 照合
+  succeeded --> [*]
+  failed --> [*]
+  canceled --> [*]
+```
+
+`payments` の状態は、決済サービスの通知と照合の結果だけで動かす。画面からの「成功しました」は信じない（リダイレクトの戻り先は、状態の問い合わせへ誘導するだけ）。
+
+## 席（`SeatSection` の中）
+
+```mermaid
+stateDiagram-v2
+  [*] --> available
+  available --> held: hold（他の仮押さえが無いときだけ）
+  held --> available: release（取りやめ）／期限切れ（アラーム・読むたびの判定）
+  held --> held: extend（決済へ進んだ。同じ hold_id のときだけ）
+  held --> sold: commit（同じ hold_id かつ期限内のときだけ）
+  sold --> available: void（返金の確定後。運営の操作）
+```
+
+自由席（`StockPool`）は席の代わりに枚数で同じ遷移を持つ（`capacity = 空き + held + sold` を常に保つ）。
+
+## 待合室の整理券
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: 参加（1アカウント1枠）
+  waiting --> admitted: score が境界の内側に入った（入場トークンを発行）
+  admitted --> consumed: 入場トークンで購入を始めた
+  admitted --> expired: 入場トークンを期限内に使わなかった
+  consumed --> [*]
+  expired --> [*]
+```
+
+購入中の人（`consumed`）は、注文の確定・取りやめ・一定時間の無操作で枠を返す。返った枠のぶん、`QueueCoordinator` が次の人を入れる（[waiting-room.md](waiting-room.md)）。
+
+## 確定の手順
+
+確定は Queues の消費者が行う。途中で落ちても、同じメッセージの再配送で最後まで進むように、各段を冪等にする。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant MQ as Queues の消費者
+  participant P as PostgreSQL
+  participant I as SeatSection / StockPool
+  MQ->>P: 注文を読む（confirmed なら何もせず終わる）
+  MQ->>I: commit(hold_id)
+  alt commit 成功（初回・2回目とも同じ結果）
+    MQ->>P: BEGIN
+    MQ->>P: orders を pending_payment／reconciling → confirmed（条件付き）
+    MQ->>P: tickets を作る（部分一意制約）
+    MQ->>P: ticket_types.sold・account_purchases を条件付きで増やす
+    MQ->>P: outbox に発券の通知とメールを積む
+    MQ->>P: COMMIT
+  else commit 失敗（期限切れの後に他の人が押さえた）
+    MQ->>P: orders を refund_pending へ・outbox に返金を積む
+  end
+```
+
+- `commit` の後に PostgreSQL への書き込みが失敗しても、席は `sold` のまま。メッセージの再配送で同じ `commit`（成功が返る）から書き込みをやり直す。再試行を使い切ったメッセージは DLQ に移り、監視が拾って人が見る。
+- PostgreSQL の制約が `commit` 済みの確定を拒んだら、Durable Object の判定に不具合がある。注文を返金へ回し、監査ログに残し、照合の定期処理で席の状態を PostgreSQL に合わせる。
+
+## 際どい場面
+
+| 場面 | 起きること | 扱い |
+| --- | --- | --- |
+| 「仮押さえ」を連打・複数のタブ | 同じ人の依頼が並ぶ | `ShopperSession` が本人の依頼を1件ずつ順に処理し、冪等キーで同じ応答を返す |
+| 2人が同じ席を同時に押さえる | 同じ `SeatSection` に2件届く | 先に届いた1件だけが `held`。後の1件は「その席は押さえられた」と最新の空席を返す |
+| 決済成功の通知が2回届く | 同じ `provider_event_id` | `payment_events` の一意制約で2回目を捨てる |
+| 確定の途中で消費者が落ちる | `commit` 済みで PostgreSQL は未更新 | 再配送で `commit`（冪等）から続ける |
+| 決済の期限の直前に成功する | 期限切れのアラームと `commit` が競る | `SeatSection` の中で順に決まる。`commit` が先なら確定、期限切れが先なら返金 |
+| 期限で閉じた後に成功が届く | 先に取り消しを試みるので通常は起きない | 取り消しが間に合わなかったら `refund_pending` |
+| 決済サービスが通知を送れない・結果が分からない | 注文が `pending_payment` のまま期限を過ぎる | 照合の定期処理（毎分）が決済サービスに問い合わせて `reconciling` から決着させる |
+| PostgreSQL が落ちている間に通知が届く | 記録できない | 通知に 5xx を返し、決済サービスの再送に任せる。受けた後の失敗は Queues の再試行と DLQ |
+| 決済の作成が決済サービスの流量の上限に当たる | 作成が 429 で断られる | `ProviderGate` で枠を取ってから呼ぶので通常は当たらない。枠が無ければ 503 と `Retry-After` を返し、仮押さえはそのまま（画面は「決済の準備中」で待って送り直す） |
