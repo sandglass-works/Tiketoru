@@ -1,0 +1,32 @@
+{
+  "name": "tiketoru",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.24.0",
+      "onFail": "download"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc6 --noEmit",
+    "test": "vitest run",
+    "test:shell": "VITEST_SHELL=1 vitest run --project shell",
+    "guard": "node scripts/public-guard/cli.ts",
+    "gate": "pnpm typecheck && pnpm test && pnpm test:shell",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "husky": "9.1.7",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "unbash": "6.0.5",
+    "vitest": "5.1.2"
+  }
+}

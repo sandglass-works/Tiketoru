@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install *)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm test:shell *)",
+      "Bash(pnpm typecheck *)",
+      "Bash(pnpm gate *)",
+      "Bash(pnpm guard *)",
+      "Bash(git worktree list *)",
+      "Bash(gh issue create *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh pr comment *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Read(./.dev.vars)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api repos/:owner/:repo/pulls/*/merge *)",
+      "Bash(gh issue delete *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh release delete *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git push --no-verify *)",
+      "Bash(HUSKY=0 *)"
+    ],
+    "ask": ["Bash(gh repo edit *)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob",
+        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" pre-tool-use.ts" }]
+      }
+    ]
+  }
+}

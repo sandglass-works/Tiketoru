@@ -1,0 +1,32 @@
+node_modules
+
+# 手元の秘密のファイル（雛形の *.example だけは追跡する）
+.env*
+!.env.example
+.dev.vars*
+!.dev.vars.example
+
+# 公開できない語の手元の一覧（docs/public-repo.md「手元の語の一覧」）。一覧そのものが公開できないので追跡しない
+/public-guard.local.txt
+
+# 個人メモ専用。空のフォルダを用意するため .gitkeep だけ追跡する
+/personal-memos/*
+!/personal-memos/.gitkeep
+
+# 作業ログや使い捨てのスクリプト
+/scratch/
+
+# 型検査のキャッシュ
+*.tsbuildinfo
+
+# エージェントの手元の設定と、タスクごとの worktree
+.claude/settings.local.json
+.claude/worktrees/
+
+# エージェントが撮った画像と Playwright MCP の出力。画像はコミットしない（履歴から消せない）
+/screenshots/
+.playwright-mcp/
+
+# ビルドと Cloudflare の手元の状態
+/dist/
+.wrangler/

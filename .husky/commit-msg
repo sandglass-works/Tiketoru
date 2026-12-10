@@ -1,0 +1,3 @@
+# コミットメッセージに、public に出してはいけない文字列が無いか（docs/public-repo.md）。
+. "$(dirname "$0")/lib.sh"
+public_guard message "$1"
