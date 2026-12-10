@@ -1,0 +1,51 @@
+name: CI
+
+# main を向く PR で品質ゲートを回す。必須チェックは `quality-gate` の1本だけにする。
+# 工程を足すときはジョブを増やさず `pnpm gate` の中に足す（必須チェックの登録を張り替えずに済むように）。
+# public リポジトリなので標準のランナーは無料。draft の PR でも回す。
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    name: quality-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # PR の題・本文・ブランチ名は式のまま run: へ埋め込まず env 経由で渡す（中のメタ文字がコマンドとして解釈されないように）。
+      - name: 作業ブランチ名に issue 番号があること
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" =~ ^(feat|fix|chore|docs|refactor|test)/[0-9]+-[a-z0-9-]+$ || "$HEAD_REF" == dependabot/* ]]; then
+            echo "OK: $HEAD_REF"
+          else
+            echo "::error::作業ブランチ名は <feat|fix|chore|docs|refactor|test>/<issue 番号>-<英小文字の短い名前> にしてください（$HEAD_REF）。"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # CI には手元の語の一覧が無いので、一般の規則（鍵・手元のパス・メールアドレス）だけで見る（docs/public-repo.md）。
+      - name: PR の題と本文に公開してはいけないものが無いこと
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | node scripts/public-guard/cli.ts text
+
+      - name: 品質ゲート
+        run: pnpm gate

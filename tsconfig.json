@@ -1,0 +1,22 @@
+{
+  // リポジトリの道具（公開の見張り・エージェントのフック・テスト）の型検査。
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", ".claude/hooks/**/*.ts"],
+  "exclude": ["node_modules", ".claude/worktrees", "scratch", "personal-memos", "dist"]
+}

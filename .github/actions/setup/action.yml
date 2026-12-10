@@ -1,0 +1,33 @@
+name: Setup
+description: リポジトリが決めた pnpm と Node で依存を入れる（CI の全ジョブ共通）
+
+# 【重要】ランタイムとパッケージマネージャの版をここに書かない。actions/setup-node も使わない。
+#   pnpm は package.json の packageManager から、Node は devEngines.runtime から pnpm install が入れる。
+#   版を書くと、リポジトリの真実源（.nvmrc・package.json）と食い違ったまま緑になる。
+runs:
+  using: composite
+  steps:
+    # version を渡さないと package.json の packageManager の版を入れる。
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: pnpm のストアの場所
+      id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: 依存を入れる
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    # devEngines.runtime で入った Node を、ランナーに入っている Node より先に使わせる。
+    - name: リポジトリが決めた Node を PATH の先頭へ
+      shell: bash
+      run: |
+        echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+        "$GITHUB_WORKSPACE/node_modules/.bin/node" -v
