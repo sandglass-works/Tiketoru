@@ -110,4 +110,4 @@ PostgreSQL に届く量を、来た人数ではなく入場の速さで決まる
 | 画面 | React・TanStack Router・TanStack Query |
 | テスト | Vitest と `@cloudflare/vitest-plugin`（`cloudflare.config.ts` を読み、Durable Objects・Queues・流量の上限を手元で再現する）・k6 |
 
-選定の候補の比較と、自作にしたものの理由は、実装の段で選定の台帳に残す。
+選定の候補の比較と、自作にしたものの理由は、実装の段で選定の台帳に残す（#24）。
