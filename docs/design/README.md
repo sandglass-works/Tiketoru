@@ -16,6 +16,7 @@
 | [assumptions.md](assumptions.md) | 前提。確定していること・数字の仮定・未確定で設計が変わるもの |
 | [architecture.md](architecture.md) | 全体の構成・責務の分担・環境とデプロイ・ディレクトリと層の地図・同じ判断の寄せ先 |
 | [tech-stack.md](tech-stack.md) | 技術の選定と理由（初期案の論点への答え） |
+| [choices.md](choices.md) | 選定の台帳。分野ごとに採ったもの・標準機能へ寄せたもの・自作を続けるもの。汎用の処理を書く前に引く |
 | [data-model.md](data-model.md) | データの置き場・不変条件と守る仕組み・ER 図・Durable Objects の持ち物 |
 | [state-machines.md](state-machines.md) | 注文・決済・席・整理券の状態遷移、確定の手順、際どい場面 |
 | [waiting-room.md](waiting-room.md) | 待合室の順番・入場の速さ・トークン・規模の見積もり |

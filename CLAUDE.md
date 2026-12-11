@@ -18,8 +18,9 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 
 ## コードの置き場と決まり
 
-- `src/` の層の地図（上から 入口 `worker`・`web` → `durable` → `db`・`payments` → `domain` → `lib`）に従う。下から上の import・循環・地図に無い置き場は `tests/layers.test.ts`・`tests/import-cycles.test.ts` が落とす。画面（`src/web`）は `domain`・`lib` と、`worker` の型（`import type`）だけを読む。地図と理由は `docs/design/architecture.md`。
-- 同じ判断は1箇所で決める。3箇所目では必ず括り出す。寄せ先: 暦日・タイムゾーンと現在時刻は `src/lib/time.ts`／区分値の許可値は `src/domain/statuses.ts`、判定は `isAllowed`（`src/lib/collections.ts`）／環境の差は `cloudflare.config.ts` の `ENVIRONMENTS`／外部の呼び出しは口1つ（決済は `src/payments/` の `PaymentProvider`）。まだ無い寄せ先は、使う最初の段で作る（表は `docs/design/architecture.md`）。
+- `src/` の層の地図（上から 入口 `worker`・`web` → `durable` → `db`・`payments` → `domain` → `lib`）に従う。下から上の import・循環・地図に無い置き場は `tests/layers.test.ts`・`tests/import-cycles.test.ts` が落とす。地図と理由は `docs/design/architecture.md`。
+- 同じ判断は1箇所で決める。3箇所目では必ず括り出す。寄せ先: 暦日と現在時刻は `src/lib/time.ts`／区分値は `src/domain/statuses.ts` と `isAllowed`／環境の差は `cloudflare.config.ts` の `ENVIRONMENTS`／外部の呼び出しは口1つ（決済は `src/payments/` の `PaymentProvider`）。無い寄せ先は使う最初の段で作る（表は `docs/design/architecture.md`）。
+- 汎用の処理は、自作の前に台帳（`docs/design/choices.md`）→ 標準機能 → 既存の依存 → ライブラリの順に当たる。自作するなら理由を設計メモと PR 本文に残す（自作が妥当なこともある）。
 - 型は `tsconfig.base.json` の厳格な設定から緩めない。`!` で黙らせず、無ければ理由つきで throw する。1ファイルはコメント・空行を除いて400行まで（eslint）。スクリプトの引数は `scripts/lib/args.ts` で読む。テストの層は拡張子で決める（`docs/testing.md`）。
 
 ## 呼び名
@@ -43,7 +44,7 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 ## ブランチと PR
 
 - GitHub Flow。ブランチは `<種類>/<issue 番号>-<英小文字の短い名前>`（種類は `feat`・`fix`・`chore`・`docs`・`refactor`・`test`）。`origin/main` から切り、PR で `main` へ squash で入れる。
-- 変更を終えたらコミットし、追加の指示を待たずに PR を出す（skill `pr`）。品質ゲート `pnpm gate` は push の前に git のフックが回し、CI の必須の検査 `quality-gate` も同じものを回す。
+- 変更を終えたらコミットし、追加の指示を待たずに PR を出す（skill `pr`）。品質ゲート `pnpm gate` は push 前の git のフックと CI（`quality-gate`）が回す。
 - マージは人が押す。エージェントは PR の URL を渡して止まる（フックが止める）。
 - コミットメッセージ・PR・issue は日本語で書く。
 

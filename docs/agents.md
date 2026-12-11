@@ -25,6 +25,7 @@ Claude Code と Codex に、同じ指示・skill・権限・フックを効か�
 | `merge` | `gh pr merge`、`gh api` の REST・GraphQL のマージ（ファイル・標準入力で渡したものも）、`main` への push（引数なしで `main` の上から押すもの・`--all` を含む） | 入れてよいかの判断はエージェントから見えない |
 | `shared-git` | `git stash`、`git config` の書き込み、本体のクローンでのブランチの切り替え（`git switch`・`git checkout <ブランチ>`・`gh pr checkout`。`main` へ戻る・ファイルを戻すのは通す） | `.git` は全部の作業場所で共有していて、他人の退避や設定に当たる。本体は全部のセッションの足場で、切り替えると別のセッションのファイルが入れ替わる（作業は worktree で。[worktree.md](worktree.md)） |
 | `local-cleanup` | 名前一致の `pkill`・`killall` | 別のセッションや人の dev サーバーまで落とす |
+| `design-memo` | 依存の追加・新しいテーブル（`.sql` の `CREATE TABLE`・`src/` の `pgTable(`）・`src/` 直下の新しいディレクトリを含む `gh pr create` で、本文に issue コメント（`#issuecomment-`）へのリンクが無いもの | 後から戻すのが高くつく判断は、設計メモの承認を取ってから作る（skill `start` の手順5・[design/choices.md](design/choices.md)）。比べる先や git が読めなければ素通り |
 
 フックが壊れたとき（Node が無い・入力が壊れている）は素通りする。日常の作業が全部止まる方が害が大きく、最後の砦は settings の deny と git のフック。
 
