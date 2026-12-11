@@ -7,11 +7,14 @@
  *   `Read(./.env*)` で一括に塞ぐと、雛形（`.env.example`）を allow で戻せない（deny が勝つ）。
  *   だから「どの名前が秘密か」はここ1箇所で決め、Read 系の道具と Bash の両方を見る。
  *
+ * あわせて、GitHub のトークンを画面へ出す `gh auth token`・`gh auth status --show-token` も止める。
+ * トークンが取れれば、フックの外（curl）からマージも削除もできる。
+ *
  * 通すもの: 雛形（`SECRET_EXCEPTIONS`）・有無を見るだけのコマンド（`ls`・`test`）・
  *   `gh` の引用符の中（PR 本文にファイル名を書くのは普通）・中身を読まない git のサブコマンド。
  * 網羅はできない（変数で名前を組み立てれば通る）。塞ぐのはうっかりの読み取りで、意図的な回避は指示書で禁じている。
  */
-import { gitSubcommand, verbOf } from "../lib/shell.ts";
+import { gitSubcommand, positionalArgs, verbOf, type SimpleCommand } from "../lib/shell.ts";
 import { stringField, type Check } from "../lib/types.ts";
 
 const SECRET_PREFIXES = [".env", ".dev.vars"];
@@ -41,6 +44,17 @@ const reason = (hit: string) =>
   `「${hit}」は手元の秘密のファイルなので、エージェントからは読み書きできません。回避策を探さず、値が要るなら人に頼んでください。` +
   `雛形は ${[...SECRET_EXCEPTIONS].join("・")}（読める）。`;
 
+const TOKEN_REASON =
+  "GitHub のトークンを出す操作は、エージェントからは実行できません（取れればフックの外からマージも削除もできる）。" +
+  "gh の操作は gh のコマンドのまま使ってください。ログインの状態だけなら `gh auth status`。";
+
+function printsToken(command: SimpleCommand): boolean {
+  if (verbOf(command) !== "gh") return false;
+  const [group, sub] = positionalArgs(command);
+  if (group !== "auth") return false;
+  return sub === "token" || (sub === "status" && command.argv.some((a) => a === "--show-token" || a === "-t"));
+}
+
 export const secretFilesCheck: Check = ({ tool, toolInput, commands }) => {
   if (tool !== "Bash") {
     for (const field of FILE_FIELDS[tool] ?? DEFAULT_FILE_FIELDS) {
@@ -50,6 +64,7 @@ export const secretFilesCheck: Check = ({ tool, toolInput, commands }) => {
     return undefined;
   }
   for (const command of commands ?? []) {
+    if (printsToken(command)) return TOKEN_REASON;
     const verb = verbOf(command);
     if (verb !== undefined && LISTERS.has(verb)) continue;
     const git = gitSubcommand(command);
