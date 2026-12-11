@@ -1,11 +1,19 @@
 /**
  * 画面（React の SPA）と Worker を1つの Vite のプロジェクトで組む。Worker の設定は cloudflare.config.ts が持ち、
  * Cloudflare Vite plugin がそれを読んで `cf dev` で Worker を手元の workerd で動かし、`cf build` でまとめて出す。
+ *
+ * タスクごとの worktree では、作るときに割り当てた待受ポート（`.dev-port`。scripts/worktree/layout.ts）で起動し、
+ * 埋まっていれば別のポートへずれずに落ちる（ずれると、エージェントが他の作業場所の画面を自分のものとして確かめる）。
+ * メインの作業場所は `.dev-port` を持たず、Vite の既定（5173）のまま。
  */
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { readDevPort } from "./scripts/worktree/layout.ts";
+
+const port = readDevPort(import.meta.dirname);
 
 export default defineConfig({
   plugins: [react(), cloudflare()],
+  ...(port === undefined ? {} : { server: { port, strictPort: true } }),
 });

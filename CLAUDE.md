@@ -34,22 +34,23 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 
 ## 進め方
 
-- 作業は GitHub の issue から始める（skill `start`）。TODO・残課題はコードや docs に書かず issue にする。
+- 作業は GitHub の issue から、issue ごとの worktree で始める（skill `start`）。本体のクローンは `main` のまま置く。TODO・残課題はコードや docs に書かず issue にする。
+- `.git` は共有なので `git stash`・`git config` の書き込みをしない。片づけは自分の分だけ（`pkill`・`killall` は使わず、dev サーバーは `pnpm dev:stop`、worktree は `pnpm wt:rm`）。
 - サブエージェント・Codex に出すのは、広く読んで結論だけ要る調査と、差分で検算できる機械作業だけ。出す前に skill `delegate`。
 - 決まり・進め方はリポジトリに書く。手元のメモリに置くのは、このマシン限定のことと public に書けないことだけ。
-- 理由と手順は `docs/README.md` の索引から引く。
+- 理由と手順は `docs/README.md` の索引から。
 
 ## ブランチと PR
 
-- GitHub Flow。ブランチは `main` から `<種類>/<issue 番号>-<英小文字の短い名前>`（種類は `feat`・`fix`・`chore`・`docs`・`refactor`・`test`）で切り、PR で `main` へ squash で入れる。
+- GitHub Flow。ブランチは `<種類>/<issue 番号>-<英小文字の短い名前>`（種類は `feat`・`fix`・`chore`・`docs`・`refactor`・`test`）。`origin/main` から切り、PR で `main` へ squash で入れる。
 - 変更を終えたらコミットし、追加の指示を待たずに PR を出す（skill `pr`）。品質ゲート `pnpm gate` は push の前に git のフックが回し、CI の必須の検査 `quality-gate` も同じものを回す。
 - マージは人が押す。エージェントは PR の URL を渡して止まる（フックが止める）。
 - コミットメッセージ・PR・issue は日本語で書く。
 
 ## git と GitHub の操作
 
-- コミットの名前・メールと push 先のアカウントは、このマシンのフォルダ別の設定で決まっている。`git config` の書き込み・remote の書き換えをしない。
-- `gh`・`git push` は、このフォルダで起動したシェルで、他のフォルダへ `cd` せずに実行する。
+- コミットの名前・メールと push 先のアカウントは、このマシンのフォルダ別の設定で決まっている。remote を書き換えない。
+- `gh`・`git push` は、このフォルダ（中の worktree を含む）で起動したシェルで、外のフォルダへ `cd` せずに実行する。
 
 ## 触る場所で出し分けている規約
 

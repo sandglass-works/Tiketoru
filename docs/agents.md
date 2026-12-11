@@ -23,14 +23,13 @@ Claude Code と Codex に、同じ指示・skill・権限・フックを効か�
 | `public-text` | gh で GitHub へ書く本文の、公開してはいけない文字列 | `docs/public-repo.md` |
 | `hook-bypass` | `--no-verify`・`HUSKY=0`・`core.hooksPath` の付け替え | git のフック（公開の見張り）を飛ばさない |
 | `merge` | `gh pr merge`、`gh api` の REST・GraphQL のマージ（ファイル・標準入力で渡したものも）、`main` への push（引数なしで `main` の上から押すもの・`--all` を含む） | 入れてよいかの判断はエージェントから見えない |
-| `shared-git` | `git stash`、`git config` の書き込み | 全部の作業場所で共有していて、他人の退避や設定に当たる |
+| `shared-git` | `git stash`、`git config` の書き込み、本体のクローンでのブランチの切り替え（`git switch`・`git checkout <ブランチ>`・`gh pr checkout`。`main` へ戻る・ファイルを戻すのは通す） | `.git` は全部の作業場所で共有していて、他人の退避や設定に当たる。本体は全部のセッションの足場で、切り替えると別のセッションのファイルが入れ替わる（作業は worktree で。[worktree.md](worktree.md)） |
 | `local-cleanup` | 名前一致の `pkill`・`killall` | 別のセッションや人の dev サーバーまで落とす |
 
 フックが壊れたとき（Node が無い・入力が壊れている）は素通りする。日常の作業が全部止まる方が害が大きく、最後の砦は settings の deny と git のフック。
 
 止めないと決めたもの:
 
-- 本体のクローンでのブランチの切り替え。作業場所を worktree に分ける仕組みがまだ無く、本体で `main` からブランチを切る運用のため
 - 最後の報告の言語を検査する Stop フック。まだ破られていないため
 
 ## 権限の線

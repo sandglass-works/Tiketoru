@@ -1,6 +1,6 @@
 ---
 name: start
-description: issue に着手するときの台本。「#<番号> に着手して」「#<番号> を対応して」「この issue をやって」と頼まれたら最初に使う。重複の検索から、作業ブランチを切るところまで
+description: issue に着手するときの台本。「#<番号> に着手して」「#<番号> を対応して」「この issue をやって」と頼まれたら最初に使う。重複の検索から、worktree を作って入るところまで
 argument-hint: <issue 番号>
 ---
 
@@ -11,7 +11,7 @@ PR を出すところからは skill `pr`。
 
 ## 1. 手元が汚れていないか
 
-`git status --short` が空でなければ止まって聞く。別の作業の変更を新しいブランチへ持ち込まない（`git stash` はフックが止める）。
+いまの作業場所で `git status --short` が空でなければ止まって聞く。別の作業の変更を持ち込まない（`git stash` はフックが止める）。
 
 ## 2. issue を読む
 
@@ -32,14 +32,14 @@ gh pr list --search "<語>" --state all --limit 20
 
 同じことを直している issue や PR が見つかったら、番号を添えて止まる（二重に直さないため）。
 
-## 4. 作業ブランチを切る
+## 4. worktree を作って入る
 
-```bash
-git switch main && git pull --ff-only
-git switch -c <種類>/<番号>-<英小文字の短い名前>
-```
+`EnterWorktree` に **`name`** を渡す: `<種類>-<番号>-<英小文字の短い名前>`（例 `fix-12-seat-lock`）。種類は `feat`・`fix`・`chore`・`docs`・`refactor`・`test` から、コミットの中身と矛盾しないものを選ぶ。
+`WorktreeCreate` フックが `origin/main` からブランチを切り、依存・git のフック・秘密のファイル・待受ポート（`.dev-port`）を揃える。手で作ってから `path` で入らない。
 
-種類は `feat`・`fix`・`chore`・`docs`・`refactor`・`test` から、コミットの中身と矛盾しないものを選ぶ。同じ番号のブランチが手元か origin に既にあれば、引き継ぎか取り違えかを聞いて止まる。
+- 「#<番号> はもう … で作業中」で止まったら、引き継ぎか取り違えかを聞いて止まる。既にあるブランチへ入り直すなら `name` は `<番号>` だけ
+- 「用意が途中で止まった」なら、出た原因を直して同じ `name` でもう一度入る
+- 以降の編集・コミット・push・`gh` はその worktree の中で行う。dev サーバーは中で `pnpm dev`（`http://localhost:<.dev-port の値>/`）、止めるのは `pnpm dev:stop`
 
 ## 5. 書き始める前に
 

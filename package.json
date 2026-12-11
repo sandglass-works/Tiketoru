@@ -16,6 +16,7 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev",
+    "dev:stop": "node scripts/worktree/cli.ts dev-stop",
     "build": "cf build --mode production",
     "typecheck": "cf workers types -q && tsc6 -p tsconfig.json && tsc6 -p tsconfig.worker.json && tsc6 -p tsconfig.web.json && tsc6 -p tsconfig.workers-test.json",
     "lint": "eslint --flag unstable_native_nodejs_ts_config --max-warnings 0 .",
@@ -26,7 +27,11 @@
     "format:check": "prettier --check .",
     "gate": "bash scripts/gate.sh",
     "prepare": "husky",
-    "github:check": "node scripts/github-settings/check.ts"
+    "github:check": "node scripts/github-settings/check.ts",
+    "wt:new": "node scripts/worktree/cli.ts new",
+    "wt:setup": "node scripts/worktree/cli.ts setup",
+    "wt:rm": "node scripts/worktree/cli.ts rm",
+    "wt:prune": "node scripts/worktree/cli.ts prune"
   },
   "lint-staged": {
     "*.{ts,tsx,mts}": [

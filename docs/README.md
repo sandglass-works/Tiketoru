@@ -8,4 +8,5 @@
 | [public-repo.md](public-repo.md) | issue・PR・コミットに何を書いてよいか迷ったとき。見張りが止めたとき。漏れたとき |
 | [github-settings.md](github-settings.md) | ruleset・マージ方式・merge queue・セキュリティなど GitHub 側の設定を変えるとき・確かめるとき（`pnpm github:check`）。CI の範囲の理由は `.github/workflows/ci.yml` の冒頭 |
 | [testing.md](testing.md) | テストをどの層（拡張子）に書くか、規約を eslint と走査テストのどちらで持つか迷ったとき。品質ゲートが落ちたとき・工程を足すとき |
+| [worktree.md](worktree.md) | タスクごとの worktree の作り方・片づけ方と、片づかないとき・ポートや秘密のファイルの扱いを知りたいとき（`pnpm wt:*`） |
 | [agents.md](agents.md) | エージェントのフック・権限・skill・Codex への写しを足す・直すとき。フックに止められて理由を知りたいとき |
