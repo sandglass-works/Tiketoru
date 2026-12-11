@@ -13,12 +13,12 @@ import { isRepoSource, parseTsconfig, relFromRepo, TSCONFIGS } from "./lib/ts-pr
 const TS_SOURCE = /\.(ts|tsx|mts|cts)$/;
 
 /** 型検査から漏れたソースを並べる。 */
-export function uncovered(sources: readonly string[], targets: ReadonlySet<string>): string[] {
+function uncovered(sources: readonly string[], targets: ReadonlySet<string>): string[] {
   return sources.filter((rel) => !targets.has(rel)).map((rel) => `${rel}（どの tsconfig にも入っていない）`);
 }
 
 /** 拡張子だけが違う同名のソース。 */
-export function stemCollisions(sources: readonly string[]): string[] {
+function stemCollisions(sources: readonly string[]): string[] {
   const byStem = new Map<string, string[]>();
   for (const rel of sources) {
     const stem = rel.replace(TS_SOURCE, "");

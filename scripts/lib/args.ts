@@ -27,9 +27,12 @@ function describeOptions(options: ParseArgsOptionsConfig): string {
 
 /** 引数を読む。誤りは CliArgsError を投げる（引数を読む関数をテストするときはこちら）。 */
 export function parseCliArgs<const O extends ParseArgsOptionsConfig>(argv: readonly string[], spec: CliSpec<O>) {
-  let parsed;
   try {
-    parsed = parseArgs({ args: [...argv], options: spec.options, strict: true, allowPositionals: true });
+    const parsed = parseArgs({ args: [...argv], options: spec.options, strict: true, allowPositionals: true });
+    if (spec.allowPositionals !== true && parsed.positionals.length > 0) {
+      throw new CliArgsError(`オプション以外の引数は受け付けません: ${parsed.positionals.join(" ")}\n${spec.usage}`);
+    }
+    return parsed;
   } catch (error) {
     const code = (error as { code?: unknown }).code;
     const usable = `使えるオプション: ${describeOptions(spec.options)}`;
@@ -41,10 +44,6 @@ export function parseCliArgs<const O extends ParseArgsOptionsConfig>(argv: reado
     }
     throw error;
   }
-  if (spec.allowPositionals !== true && parsed.positionals.length > 0) {
-    throw new CliArgsError(`オプション以外の引数は受け付けません: ${parsed.positionals.join(" ")}\n${spec.usage}`);
-  }
-  return parsed;
 }
 
 /** スクリプト本体用。誤りなら何もせずに使い方を出して終了コード2で終わる。 */

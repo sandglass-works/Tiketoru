@@ -7,13 +7,15 @@ import { parse } from "yaml";
 import { sourceTexts } from "./lib/sources.ts";
 
 /** ゲートが回す工程（package.json の script 名）。CI の必須チェックはこれを回す `pnpm gate` の1本。 */
-export const GATE_STEPS = [
+const GATE_STEPS = [
   "typecheck",
   "lint",
   "build",
   "browser:install",
   "test",
   "format:check",
+  "duplicates",
+  "unused",
   "test:shell",
 ] as const;
 
@@ -33,7 +35,7 @@ const read = (rel: string): string => {
 const withoutComments = (sh: string) => sh.replace(/^\s*#.*$/gm, "");
 
 /** ゲートのスクリプトの決まりを破った点を並べる。 */
-export function gateViolations(script: string, scripts: Readonly<Record<string, string>>): string[] {
+function gateViolations(script: string, scripts: Readonly<Record<string, string>>): string[] {
   const code = withoutComments(script);
   const out: string[] = [];
   const steps = [...code.matchAll(/^\s*step\s+(\S+)\s+pnpm run (\S+)/gm)].map((m) => ({

@@ -2,8 +2,8 @@
  * eslint の設定。1ファイルで決まる規約はここ、台帳・「在ること」・複数ファイルの突き合わせは走査テスト（分担は docs/testing.md）。
  *
  * - 推奨一式: eslint と typescript-eslint の recommended。画面には react-hooks の recommended。
- * - 型情報つき: 約束（Promise）の扱いの3本だけ。recommendedTypeChecked 一式は既存のコードとの衝突が大きく、効き目の割に重い。
- * - 自前: 1ファイルの行数の上限と、禁じた書き方の台帳（scripts/eslint/）。
+ * - 型情報つき: 約束（Promise）の扱いと、any に落ちた宣言。recommendedTypeChecked 一式は既存のコードとの衝突が大きく、効き目の割に重い。
+ * - 自前: 1ファイルの行数の上限、any に落ちた宣言、禁じた書き方の台帳（scripts/eslint/）。
  *
  * 警告も落とす（`pnpm lint` の `--max-warnings 0`）。警告は CI を落とさないので、誰も直さない。
  * 設定が決めた範囲に掛かっていることは scripts/eslint/*.test.ts が見る。
@@ -16,6 +16,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 import { MAX_LINES_LEDGER } from "./scripts/eslint/max-lines-ledger.ts";
 import { MAX_LINES, maxLinesRule } from "./scripts/eslint/max-lines.ts";
+import { noAnyDeclaration } from "./scripts/eslint/no-any-declaration.ts";
 import { RESTRICTED } from "./scripts/eslint/restricted-syntax.ts";
 import { TSCONFIGS } from "./tests/lib/ts-project.ts";
 
@@ -50,8 +51,12 @@ export default defineConfig(
       // 型情報は `pnpm typecheck` と同じ tsconfig から引く（どれにも入らないファイルは typecheck-coverage が落とす）。
       parserOptions: { project: [...TSCONFIGS], tsconfigRootDir: import.meta.dirname },
     },
-    plugins: { tiketoru: { rules: { "max-lines": maxLinesRule } }, scan: scanPlugin },
+    plugins: {
+      tiketoru: { rules: { "max-lines": maxLinesRule, "no-any-declaration": noAnyDeclaration } },
+      scan: scanPlugin,
+    },
     rules: {
+      "tiketoru/no-any-declaration": "error",
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": "error",
       "@typescript-eslint/await-thenable": "error",

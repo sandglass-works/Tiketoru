@@ -65,7 +65,7 @@ function waitGone(pids: readonly number[], ms = 5000): void {
 }
 
 /** 片づける worktree のパス（名前なら登録から探す）。 */
-export function resolveTarget(target: string, cwd: string): string {
+function resolveTarget(target: string, cwd: string): string {
   if (isAbsolute(target) || target.startsWith(".") || existsSync(resolve(cwd, target))) {
     return real(resolve(cwd, target)).replace(/\/$/, "");
   }

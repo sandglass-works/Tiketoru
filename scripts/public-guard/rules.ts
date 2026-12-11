@@ -10,7 +10,7 @@
  * 新しい外部サービスを使い始めたら、その鍵の接頭辞を `SECRET_PATTERNS` に足す。
  */
 
-export interface Hit {
+interface Hit {
   /** 本文の中の位置（UTF-16 の添字）。 */
   readonly index: number;
   readonly match: string;

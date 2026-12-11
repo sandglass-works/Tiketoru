@@ -26,10 +26,10 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.filter(isRec) : []);
 const strings = (v: unknown): string[] =>
-  typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === "string") : [];
 
 /** 必須チェックにしているまとめ役のジョブ（docs/github-settings.md）。 */
-export const GATE_JOB = "quality-gate";
+const GATE_JOB = "quality-gate";
 
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const ACTION = /^\.github\/actions\/.+\/action\.ya?ml$/;
@@ -137,7 +137,7 @@ function workflowFileViolations(rel: string, doc: Rec): string[] {
 }
 
 /** ワークフロー・composite action 1つの違反を並べる。対象外のパスは空。 */
-export function workflowViolations(rel: string, text: string): string[] {
+function workflowViolations(rel: string, text: string): string[] {
   const isWorkflow = WORKFLOW.test(rel);
   if (!isWorkflow && !ACTION.test(rel)) return [];
   const out: string[] = [];

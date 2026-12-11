@@ -8,26 +8,26 @@
 import { defineConfig } from "cf/config";
 import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 
-export interface Environment {
+interface Environment {
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
 }
 
 /** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
-export const ENVIRONMENTS = {
+const ENVIRONMENTS = {
   development: { workerName: "tiketoru-dev" },
   test: { workerName: "tiketoru-test" },
   staging: { workerName: "tiketoru-staging" },
   production: { workerName: "tiketoru" },
 } as const satisfies Record<string, Environment>;
 
-export type EnvironmentName = keyof typeof ENVIRONMENTS;
+type EnvironmentName = keyof typeof ENVIRONMENTS;
 
 /**
  * mode から環境を決める。mode を持たない呼び出し（API のコマンド）は development に倒す。
  * 本番になるのは mode が production と書かれたときだけ。
  */
-export function environmentOf(mode: string | undefined): EnvironmentName {
+function environmentOf(mode: string | undefined): EnvironmentName {
   const name = mode ?? "development";
   if (!isEnvironmentName(name)) {
     throw new Error(`知らない mode です: ${name}（使えるのは ${Object.keys(ENVIRONMENTS).join(" / ")}）`);
@@ -39,6 +39,7 @@ function isEnvironmentName(name: string): name is EnvironmentName {
   return Object.hasOwn(ENVIRONMENTS, name);
 }
 
+/** @public cf が環境ごとの設定を読む。 */
 export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
   return {

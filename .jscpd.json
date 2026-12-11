@@ -1,0 +1,8 @@
+{
+  "format": ["typescript", "tsx", "javascript", "jsx", "bash", "css", "sql"],
+  "crossFormats": ["typescript,tsx", "javascript,jsx"],
+  "minLines": 5,
+  "minTokens": 50,
+  "mode": "weak",
+  "baseline": ".jscpd-baseline.json"
+}

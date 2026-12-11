@@ -39,7 +39,7 @@ interface MergedPr {
 }
 
 /** マージ済みの PR を、ブランチごとに gh を呼ばず GraphQL の別名で50本ずつ束ねて引く。 */
-export function queryMerged(main: string, gh: string, branches: readonly string[]): MergedPr[] {
+function queryMerged(main: string, gh: string, branches: readonly string[]): MergedPr[] {
   const out: MergedPr[] = [];
   for (let i = 0; i < branches.length; i += 50) {
     const chunk = branches.slice(i, i + 50);

@@ -12,7 +12,7 @@ const DEFERRAL = /\b(?:TODO|FIXME|XXX|HACK)\b\s*[:：(（]|実装の段で|段�
 const ISSUE_REF = /#\d+/;
 
 /** 番号の無い先送りを `相対パス:行（当たった語）` で返す。 */
-export function unlinkedDeferrals(files: readonly { rel: string; text: string }[]): string[] {
+function unlinkedDeferrals(files: readonly { rel: string; text: string }[]): string[] {
   return files.flatMap(({ rel, text }) =>
     text.split("\n").flatMap((line, i) => {
       const hit = DEFERRAL.exec(line);

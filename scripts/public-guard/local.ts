@@ -60,7 +60,7 @@ export function mainCheckoutRoot(dir: string): string | undefined {
 }
 
 /** 一覧のパス。env の指定が勝つ。 */
-export function localListPath(fromDir: string): string | undefined {
+function localListPath(fromDir: string): string | undefined {
   const fromEnv = process.env[LOCAL_LIST_ENV];
   if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
   const root = mainCheckoutRoot(fromDir);

@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { frontmatter, overBudgetMessage, read, ruleFiles, skillNames } from "./helpers.ts";
 
-export const LIMITS = {
+const LIMITS = {
   /** 毎ターン載る。 */
   claudeMd: 3000,
   /** 触ったパスに当たると載る。 */

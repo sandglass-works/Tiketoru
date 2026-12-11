@@ -32,7 +32,7 @@ const gitignoreLines = () =>
     .filter((l) => l !== "" && !l.startsWith("#") && !l.startsWith("!"));
 
 /** `.gitignore` から作業の置き場（相対パス）を拾う。 */
-export function ignoredDirs(lines: readonly string[]): string[] {
+function ignoredDirs(lines: readonly string[]): string[] {
   const dirs = lines
     .filter((l) => /\/\*?$/.test(l) && !l.replace(/\/\*$/, "").includes("*"))
     .map((l) => l.replace(/^\/+/, "").replace(/\/\*?$/, ""))
@@ -41,7 +41,7 @@ export function ignoredDirs(lines: readonly string[]): string[] {
 }
 
 /** 実在するディレクトリを指しているのに末尾 `/` が無い行（上の拾い方から漏れる）。 */
-export function dirLinesMissingSlash(lines: readonly string[], isDir: (rel: string) => boolean): string[] {
+function dirLinesMissingSlash(lines: readonly string[], isDir: (rel: string) => boolean): string[] {
   return lines.filter(
     (l) =>
       !l.includes("*") && !l.endsWith("/") && !SELF_IGNORED.has(l.replace(/^\/+/, "")) && isDir(l.replace(/^\/+/, "")),

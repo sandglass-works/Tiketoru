@@ -14,7 +14,7 @@ const SYNC = new Set(["execFileSync", "spawnSync", "execSync"]);
 const ANY = new Set([...SYNC, "execFile", "spawn", "exec", "fork"]);
 
 /** 決まりを破った呼び出しを `相対パス:行（理由）` で返す。`node:child_process` から import した名前だけを見る。 */
-export function childProcessViolations(rel: string, text: string): string[] {
+function childProcessViolations(rel: string, text: string): string[] {
   const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true);
   const imported = new Set<string>();
   for (const stmt of source.statements) {

@@ -51,6 +51,7 @@
 
 | 層 | 道具 | 流す時機 |
 | --- | --- | --- |
+| 変異テスト | StrykerJS と Vitest | 重要な純関数を変更したとき。`pnpm test:mutation src/lib/collections.ts` のように対象を指定し、関連するテストで検出できた変異の数を見る |
 | 負荷試験 | k6（[design/load-test-plan.md](design/load-test-plan.md)） | 実装の段ごとに手元で取り合い（S3）と整合性の検査。待合室・確定の流れができた段で対応するシナリオを足す（#39）。ステージングに出せる状態になったら全シナリオ |
 | E2E | まだ無い（画面ができた段で決める。#37） | リリースの前と、画面・送信を触った回 |
 
@@ -60,7 +61,7 @@
 
 | 置き場 | 置くもの | 例 |
 | --- | --- | --- |
-| eslint（`eslint.config.ts`） | 1ファイルを読めば決まる規約 | 推奨一式・約束（Promise）の扱い・react-hooks・1ファイルの行数・禁じた書き方の台帳（`scripts/eslint/restricted-syntax.ts`） |
+| eslint（`eslint.config.ts`） | 1ファイルを読めば決まる規約 | 推奨一式・約束（Promise）の扱い・宣言で推論された `any`・react-hooks・1ファイルの行数・禁じた書き方の台帳（`scripts/eslint/restricted-syntax.ts`） |
 | 走査テスト（`tests/`） | 台帳・「在ること」・複数ファイルの突き合わせ | 層の地図・import の循環・型検査の網羅・作業の置き場の除外・ゲートの形・公開の見張り・CI とフックの決まり・番号の無い先送り |
 
 - 禁じた書き方は、組み込みの `no-restricted-syntax` を項目ごとに別名（`scan/<名前>`）で登録する。同じルール名の設定は後に書いた方が前を上書きするので、1つの名前では項目ごとの例外が持てない。例外にファイルを名指ししたら、その項目が実際に当たることをテストが確かめる（要らなくなった例外を残さない）。
@@ -77,7 +78,7 @@
 | --- | --- | --- |
 | A | typecheck → lint → build | typecheck が生成する型（`.cloudflare/types`）を lint と build が読む |
 | B | browser:install → test | Chromium を用意してから画面を描画する。CI では実 DB のテストも回す |
-| C | format:check | — |
+| C | format:check → duplicates → unused | 軽い検査を同じレーンで回す |
 | D | test:shell | — |
 
 - 最初に Node のメジャー版（`.nvmrc`）を確かめ、git のフックが入れる `GIT_DIR` などを外す。
@@ -87,6 +88,14 @@
 - 形は `tests/gate.test.ts`、`step` の振る舞いは `tests/gate.shell.test.ts` が固定する。
 - ブラウザのダウンロードは初回と Playwright の対応版が変わった回に行う。
 
+### 重複と未使用のコード
+
+`pnpm duplicates` は jscpd でソースを比較し、5行かつ50トークン以上の重複のうち、`.jscpd-baseline.json` に無いものを報告する。コメントと空白は比較から外す。基準線を見直すときは `pnpm exec jscpd --update-baseline .` を実行し、指紋の差分をレビューする。
+
+`pnpm unused` は Knip で未使用の export・ファイル・依存を検査し、1件でも見つかれば落とす。実行時の入口は `knip.jsonc` に置く。Vitest の DB 層を有効にしてセットアップまで静的にたどるので、検査に DB 接続は要らない。
+
+`pnpm lint` の `tiketoru/no-any-declaration` は、変数・引数・分割代入の束縛・プロパティ・型別名について、TypeScript が宣言位置で求めた型を調べる。`const value = JSON.parse(text)` のように型が `any` になる場合は、`unknown` で受けて使う前に絞る。
+
 ### 整形
 
 prettier（幅120）。Markdown は整形しない（表の列を空白で揃えるので、セル1つの書き換えで表全体が差分になり、エージェントが読む字数も増える）。
@@ -95,7 +104,6 @@ prettier（幅120）。Markdown は整形しない（表の列を空白で揃え
 
 | やらないこと | 理由 | 考え直す条件 |
 | --- | --- | --- |
-| lint と formatter のキャッシュ・build の型検査の省略 | キャッシュは検知の漏れを生みうる | ゲートが遅いと感じたとき。先に工程ごとの秒数を測る（#19） |
-| 字面の重複・未使用の検出 | まだコードが小さい | #19 |
+| lint と formatter のキャッシュ・build の型検査の省略 | キャッシュは検知の漏れを生みうる | ゲートが遅くなったとき。先に工程ごとの秒数を測る |
 | 変異テストを常設のゲートに入れる | 遅く、結果が揺れる。重要な純関数を触ったときに名指しで手で流す | — |
 | Vite+（`vp`）の check・format・test に寄せる | テストは Vitest、lint は自前のルールを持つ eslint で回っていて、道具を二重に持つことになる | eslint の自前のルールと型情報つきのルールを同じ形で持てると分かったとき |
