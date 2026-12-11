@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { inject, test } from "vitest";
-import { createTestDatabase, dropTestDatabase, withClient } from "./postgres.ts";
+import { withClient } from "../../scripts/db/local.ts";
+import { createTestDatabase, dropTestDatabase } from "./postgres.ts";
 
 export const dbTest = test.extend<{ $file: { db: Client } }>({
   db: [

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { localHost, testDatabaseName } from "./postgres.ts";
+import { localHost } from "../../scripts/db/local.ts";
+import { testDatabaseName } from "./postgres.ts";
 
 it("ローカルの TCP 接続だけを許す", () => {
   expect(localHost("localhost")).toBe("127.0.0.1");

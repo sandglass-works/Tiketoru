@@ -1,0 +1,22 @@
+export const PERFORMANCE_STATUSES = ["draft", "scheduled", "on_sale", "paused", "closed"] as const;
+export const TICKET_KINDS = ["reserved", "general"] as const;
+export const ORDER_STATUSES = [
+  "pending_payment",
+  "confirmed",
+  "refund_pending",
+  "canceled",
+  "expired",
+  "reconciling",
+  "refunded",
+] as const;
+export const PAYMENT_STATUSES = [
+  "created",
+  "requires_action",
+  "processing",
+  "succeeded",
+  "failed",
+  "canceled",
+  "unknown",
+] as const;
+export const PAYMENT_PROVIDERS = ["mock", "stripe"] as const;
+export const TICKET_STATUSES = ["valid", "used", "void"] as const;

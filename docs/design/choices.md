@@ -32,7 +32,7 @@
 | --- | --- | --- | --- |
 | API のルーティング | Hono | Workers で動き、ミドルウェアで入口（認証・入力の検査・エラーの形）を1箇所に寄せられる | #3・#5 |
 | 入力の検査 | zod | 境界での解析を1箇所に寄せ、型と検査を同じ定義から出す | #3 |
-| DB の操作とマイグレーション | Drizzle ORM・drizzle-kit。ドライバは `pg` | `pg` は Hyperdrive が推奨するドライバ。他の ORM との比較はスキーマを敷く #26 で足す | #3・#17 |
+| DB の操作とマイグレーション | Drizzle ORM・drizzle-kit。ドライバは `pg` | `pg` は Hyperdrive が推奨するドライバ。Drizzle は TS の許可値から CHECK を含む SQL を生成・保存できる。Kysely は migration を個別に記述し、直接 SQL と `pg` では適用履歴も別に管理する | #3・#17・#26 |
 | トークン（JWS） | jose | Web Crypto の上で動き、Workers でも使える。署名と検証を自作しない | #3 |
 | 画面 | React・TanStack Router・TanStack Query | 本人ごとに動く画面で SSR の利点が小さい。パスと検索の引数を型で検査し、問い合わせの間隔と再試行を宣言的に書く（[tech-stack.md](tech-stack.md) の2） | #3 |
 | 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない | #3・#5 |
@@ -47,6 +47,7 @@
 
 | 分野 | 寄せた先 | 前の形 | 決めた記録 |
 | --- | --- | --- | --- |
+| JST の暦日と現在時刻 | `Intl.DateTimeFormat`・`Date` | 日本時間への変換と日付境界の判定は標準機能で足りる | #26 |
 | スクリプトの引数 | `node:util` の `parseArgs`（`strict: true`）を `scripts/lib/args.ts` で包む | `process.argv.includes(...)` の手書き。知らないフラグを黙って捨てる | #1 |
 | 1ファイルの行数の数え方 | eslint 組み込みの `max-lines` を上限0で走らせて数を受け取る | 数え方を書き写すと、eslint の版が変わったときに食い違う | #5 |
 
