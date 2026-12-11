@@ -1,0 +1,22 @@
+import { isAllowed } from "../lib/collections.ts";
+
+export const permissions = {
+  readSelf: "本人照会",
+  endSession: "現在のセッション終了",
+  registerPerformance: "公演登録",
+  pauseSales: "販売の一時停止",
+  resumeSales: "販売の再開",
+  refundOrder: "返金",
+  recordEntry: "入場記録の送信",
+} as const;
+
+export type Permission = keyof typeof permissions;
+const grants = {
+  member: ["readSelf", "endSession"],
+  staff: ["registerPerformance", "pauseSales", "resumeSales", "refundOrder"],
+  gate: ["recordEntry"],
+} as const satisfies Record<string, readonly Permission[]>;
+
+export function can(actor: { role: keyof typeof grants }, permission: Permission): boolean {
+  return isAllowed<Permission>(grants[actor.role], permission);
+}

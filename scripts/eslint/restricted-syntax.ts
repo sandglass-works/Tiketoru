@@ -69,6 +69,14 @@ export const RESTRICTED: readonly RestrictedItem[] = [
     ]),
   },
   {
+    name: "direct-role",
+    files: ["src/**/*.{ts,tsx}"],
+    selectors: each(
+      "認可は can を通す",
+      ["left", "right"].map((side) => `BinaryExpression[operator=/^[!=]==?$/][${side}.property.name='role']`),
+    ),
+  },
+  {
     name: "allowed-values",
     files: ["**/*.{ts,tsx,mts}"],
     // 寄せ先そのものの中だけは、禁じた形で書く。
