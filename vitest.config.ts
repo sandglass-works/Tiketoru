@@ -4,11 +4,13 @@
  *   `*.test.ts`          … node。ロジックと走査テスト。`pnpm test`
  *   `*.workers.test.ts`  … workers。Workers の実行環境（workerd）の上。cloudflare.config.ts の mode `test` を読む。`pnpm test`
  *   `*.shell.test.ts`    … shell。git のフックやスクリプトを子プロセスごと起こすもの。`pnpm test:shell`（VITEST_SHELL=1 のときだけ組む）
- *   `*.test.tsx`         … 実ブラウザ（予約。画面のテストを書く段で組む。#17）
- *   `*.db.test.ts`       … 実 DB（予約。DB を作る段で組み、VITEST_DB=1 のときだけ動かす。#18）
- *
- * 予約の拡張子のファイルを置くと、組まれずに黙って飛ばされる前に tests/test-layers.test.ts が落とす。
+ *   `*.test.tsx`         … Playwright の Chromium で画面を描く。`pnpm test`
+ *   `*.db.test.ts`       … 実 PostgreSQL。VITEST_DB=1 のときだけ組む。
  */
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { playwright } from "@vitest/browser-playwright";
+import react from "@vitejs/plugin-react";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
@@ -17,13 +19,11 @@ export const LAYERS = {
   node: "**/*.test.ts",
   workers: "**/*.workers.test.ts",
   shell: "**/*.shell.test.ts",
+  browser: "**/*.test.tsx",
+  db: "**/*.db.test.ts",
 } as const;
 
-/** まだ組んでいない層の拡張子と、組む段。 */
-export const RESERVED_LAYERS = {
-  browser: { include: "**/*.test.tsx", when: "画面のテストを書く段（#17）" },
-  db: { include: "**/*.db.test.ts", when: "DB を作る段（#18）" },
-} as const;
+const browserCache = join(import.meta.dirname, "node_modules/.vite", `browser-${process.pid}`);
 
 const SHELL = Boolean(process.env["VITEST_SHELL"]);
 
@@ -31,7 +31,7 @@ const SHELL = Boolean(process.env["VITEST_SHELL"]);
 export const EXCLUDE = ["**/node_modules/**", ".claude/worktrees/**", "scratch/**", "personal-memos/**", "dist/**"];
 
 /** 他の層の拡張子。node の `*.test.ts` はこれらにも当たるので外す。 */
-const OTHER_LAYERS = [LAYERS.workers, LAYERS.shell, RESERVED_LAYERS.db.include];
+const OTHER_LAYERS = [LAYERS.workers, LAYERS.shell, LAYERS.db];
 
 export default defineConfig({
   test: {
@@ -46,6 +46,40 @@ export default defineConfig({
         plugins: [cloudflareTest({ config: true })],
         test: { name: "workers", include: [LAYERS.workers], exclude: EXCLUDE },
       },
+      {
+        extends: true,
+        cacheDir: browserCache,
+        optimizeDeps: { force: true },
+        plugins: [
+          react(),
+          {
+            name: "remove-browser-test-cache",
+            closeBundle: () => rm(browserCache, { recursive: true, force: true }),
+          },
+        ],
+        test: {
+          name: "browser",
+          include: [LAYERS.browser],
+          exclude: EXCLUDE,
+          setupFiles: ["./tests/browser/setup.ts"],
+          css: true,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ contextOptions: { locale: "ja-JP", timezoneId: "UTC" } }),
+            instances: [{ browser: "chromium", name: "browser" }],
+            screenshotDirectory: join(import.meta.dirname, "screenshots"),
+          },
+        },
+      },
+      ...(process.env["VITEST_DB"] === "1"
+        ? [
+            {
+              extends: true,
+              test: { name: "db", include: [LAYERS.db], exclude: EXCLUDE, globalSetup: ["./tests/db/global-setup.ts"] },
+            },
+          ]
+        : []),
       ...(SHELL ? [{ extends: true, test: { name: "shell", include: [LAYERS.shell], exclude: EXCLUDE } }] : []),
     ],
   },

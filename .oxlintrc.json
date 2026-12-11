@@ -1,0 +1,10 @@
+{
+  "plugins": ["jsx-a11y"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "jsx-a11y/alt-text": "error",
+    "jsx-a11y/anchor-has-content": "error",
+    "jsx-a11y/click-events-have-key-events": "error",
+    "jsx-a11y/label-has-associated-control": "error"
+  }
+}

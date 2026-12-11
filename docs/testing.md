@@ -12,12 +12,40 @@
 | node | `*.test.ts` | 業務の判定（`src/domain`）・土台の関数・道具。走査テスト（ソースを読んで規約違反を落とす） | `pnpm test` |
 | workers | `*.workers.test.ts` | Workers の実行環境（workerd）の上の振る舞い。入口・束縛・Durable Objects・Queues。`cloudflare.config.ts` の mode `test` を読む | `pnpm test` |
 | shell | `*.shell.test.ts` | git のフック・スクリプト・dev サーバーを子プロセスごと起こすもの | `pnpm test:shell` |
-| 実ブラウザ | `*.test.tsx` | 予約。画面のテストを書く段で組む（#17） | — |
-| 実 DB | `*.db.test.ts` | 予約。DB を作る段で組み、`VITEST_DB=1` のときだけ動かす（#18） | — |
+| 実ブラウザ | `*.test.tsx` | Playwright の Chromium で、会員に見える画面と操作 | `pnpm test` |
+| 実 DB | `*.db.test.ts` | PostgreSQL の制約と SQL。CI のゲートでも回す | `pnpm test:db` |
 
-- どのテストファイルもちょうど1つの組まれた層に入ること・組んだ層がどれも1件以上を持つことは `tests/test-layers.test.ts` が見る。予約の拡張子のファイルを置くと、黙って飛ばされる前にここで落ちる。
+- どのテストファイルもちょうど1つの組まれた層に入ること・組んだ層がどれも1件以上を持つことは `tests/test-layers.test.ts` が見る。層に当たらない拡張子はここで落ちる。
 - 実サーバーが要らない確認は、必ず上の層（ゲートが回すもの）に書く。手で流す層は、流さなかった回は何も守っていない。
 - Workers の上で動かす必要が無い判定は node の層に書く（速い）。束縛や実行環境の振る舞いに触れるものだけ workers の層に置く。
+
+### 実ブラウザ
+
+最初に `pnpm browser:install` で headless Chromium を用意する。画面だけなら `pnpm test --project browser` で回せる。日本語ロケール・UTC・アプリと共通の CSS（`src/web/app.css`）で描画し、テストの前にマウスポインタを画面外へ戻す。Vite の事前バンドルはプロセスごとの置き場に毎回作り、終了時に消す。
+
+画面の JSX には `pnpm lint` で Oxlint の `jsx-a11y` を掛ける。画像の代替テキスト、リンクの内容、クリックに対応するキー操作、ラベルと入力欄の関連付けを検査する。ルールは `.oxlintrc.json` に置く。
+
+### 実 DB
+
+手元ではテスト用の PostgreSQL コンテナを起こし、公開したポートを渡す。次の例は空きポートを使い、終了時に自分が起こしたコンテナを止める。
+
+```sh
+(
+  set -e
+  db_container=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+  trap 'docker stop "$db_container" >/dev/null' EXIT
+  for attempt in $(seq 1 30); do
+    docker exec "$db_container" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
+    sleep 1
+  done
+  db_port=$(docker port "$db_container" 5432/tcp)
+  PGPORT=${db_port##*:} pnpm test:db
+)
+```
+
+`VITEST_DB=1` のときだけ DB の層が加わる。CI の `quality-gate` は PostgreSQL をサービスとして起動してこの値を渡す。手元でも同じコンテナに対して `PGPORT=<ポート> VITEST_DB=1 pnpm gate` で全層を回せる。
+
+`*.db.test.ts` では `tests/db/fixture.ts` の `dbTest` を使い、引数の `db` からクエリを送る。実行ごとに空の雛形に見本のマイグレーション（`tests/db/fixture.sql`）を適用し、ファイルごとに雛形から複製した DB を渡す。作成・削除は `tiketoru_test_` と UUID で生成した名前だけに限る。接続先にはループバックアドレスだけを許す。
 
 ### 手で流す層
 
@@ -48,7 +76,7 @@
 | レーン | 工程 | 直列にする理由 |
 | --- | --- | --- |
 | A | typecheck → lint → build | typecheck が生成する型（`.cloudflare/types`）を lint と build が読む |
-| B | test | — |
+| B | browser:install → test | Chromium を用意してから画面を描画する。CI では実 DB のテストも回す |
 | C | format:check | — |
 | D | test:shell | — |
 
@@ -57,7 +85,7 @@
 - テストのワーカー数は手元だけ本数（4）で絞り、CI では絞らない。
 - pre-commit は公開の見張りと lint-staged（`eslint --fix` と prettier）だけ。検査の本体は push の前に回す。
 - 形は `tests/gate.test.ts`、`step` の振る舞いは `tests/gate.shell.test.ts` が固定する。
-- 2026-12 の実測（12コア）: 直列で約11秒、並列で約6秒。
+- ブラウザのダウンロードは初回と Playwright の対応版が変わった回に行う。
 
 ### 整形
 
@@ -67,8 +95,7 @@ prettier（幅120）。Markdown は整形しない（表の列を空白で揃え
 
 | やらないこと | 理由 | 考え直す条件 |
 | --- | --- | --- |
-| lint と formatter のキャッシュ・build の型検査の省略 | ゲートは約6秒で、キャッシュは検知の漏れを生みうる | ゲートが遅いと感じたとき。先に工程ごとの秒数を測る（#19） |
+| lint と formatter のキャッシュ・build の型検査の省略 | キャッシュは検知の漏れを生みうる | ゲートが遅いと感じたとき。先に工程ごとの秒数を測る（#19） |
 | 字面の重複・未使用の検出 | まだコードが小さい | #19 |
 | 変異テストを常設のゲートに入れる | 遅く、結果が揺れる。重要な純関数を触ったときに名指しで手で流す | — |
 | Vite+（`vp`）の check・format・test に寄せる | テストは Vitest、lint は自前のルールを持つ eslint で回っていて、道具を二重に持つことになる | eslint の自前のルールと型情報つきのルールを同じ形で持てると分かったとき |
-| eslint-plugin-jsx-a11y | eslint 10 に対応していない（2024 年から更新が無い） | 画面のテストの層を組むとき（#17） |

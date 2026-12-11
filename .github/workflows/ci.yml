@@ -43,6 +43,18 @@ jobs:
     runs-on: ubuntu-latest
     # 既定は360分。ハングがそのまま続かないよう打ち切る。
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1:5432:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       # PR の題・本文・ブランチ名は式のまま run: へ埋め込まず env 経由で渡す（中のメタ文字がコマンドとして解釈されないように）。
       # キューの木（gh-readonly-queue/…）には作業ブランチ名が無い。PR の時点で通ったものだけがキューに入る。
@@ -74,4 +86,6 @@ jobs:
         run: printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | node scripts/public-guard/cli.ts text
 
       - name: 品質ゲート
+        env:
+          VITEST_DB: "1"
         run: pnpm gate
