@@ -7,7 +7,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "types": []
+    "types": ["vite/client"]
   },
   "include": ["src/web", "src/domain", "src/lib"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"]

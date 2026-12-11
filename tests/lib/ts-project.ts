@@ -10,7 +10,7 @@ import ts from "typescript";
 import { REPO_ROOT } from "./sources.ts";
 
 /**
- * 型検査に使う tsconfig。Worker 側・画面・Workers の上のテスト・道具の4つで、リポジトリのソースを全部覆う。
+ * 型検査に使う tsconfig。Worker 側・画面・Workers の上のテスト・画面のテスト・道具の5つで、リポジトリのソースを全部覆う。
  * 全部が `pnpm typecheck` で回り、ソースが1つ残らずどれかに入ることは tests/typecheck-coverage.test.ts が見る。
  *
  * 道具（tsconfig.json）を最後に置く。eslint の型情報（eslint.config.ts）は、ファイルが見つかるまでこの順に型のプログラムを
@@ -21,6 +21,7 @@ export const TSCONFIGS = [
   "tsconfig.worker.json",
   "tsconfig.web.json",
   "tsconfig.workers-test.json",
+  "tsconfig.browser-test.json",
   "tsconfig.json",
 ] as const;
 

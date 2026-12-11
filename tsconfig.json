@@ -8,7 +8,7 @@
     "moduleResolution": "nodenext",
     "types": ["node"]
   },
-  "include": ["scripts", "tests", ".claude/hooks", "*.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+  "include": ["scripts", "tests", ".claude/hooks", "*.ts", "src/**/*.test.ts"],
   "exclude": [
     "node_modules",
     ".claude/worktrees",
@@ -16,6 +16,8 @@
     "personal-memos",
     "dist",
     "cloudflare.config.ts",
-    "src/**/*.workers.test.ts"
+    "src/**/*.workers.test.ts",
+    "tests/browser",
+    "tests/**/*.test.tsx"
   ]
 }

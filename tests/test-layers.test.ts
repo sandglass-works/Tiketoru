@@ -4,28 +4,23 @@
  */
 import { matchesGlob } from "node:path";
 import { describe, expect, it } from "vitest";
-import config, { EXCLUDE, LAYERS, RESERVED_LAYERS } from "../vitest.config.ts";
+import config, { EXCLUDE, LAYERS } from "../vitest.config.ts";
 import { trackedTextFiles } from "./lib/sources.ts";
 
 type LayerName = keyof typeof LAYERS;
 
 /** 他の層の拡張子にも当たる広い層（node の `*.test.ts`）は、より狭い層に譲る。 */
-function layerOf(rel: string): LayerName | "reserved" | null {
+function layerOf(rel: string): LayerName | null {
   if (EXCLUDE.some((g) => matchesGlob(rel, g))) return null;
-  if (Object.values(RESERVED_LAYERS).some((r) => matchesGlob(rel, r.include))) return "reserved";
   const hits = (Object.keys(LAYERS) as LayerName[]).filter((name) => matchesGlob(rel, LAYERS[name]));
   return hits.find((name) => name !== "node") ?? hits[0] ?? null;
 }
 
-/** テストらしい名前なのに、どの層にも入らない・まだ組んでいない層に入るファイル。 */
+/** テストらしい名前なのに、どの層にも入らないファイル。 */
 export function strayTests(rels: readonly string[]): string[] {
   return rels.flatMap((rel) => {
     if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(rel)) return [];
     const layer = layerOf(rel);
-    if (layer === "reserved") {
-      const when = Object.values(RESERVED_LAYERS).find((r) => matchesGlob(rel, r.include))?.when ?? "";
-      return [`${rel}（まだ組んでいない層。${when}で vitest.config.ts に組む）`];
-    }
     return layer === null ? [`${rel}（どの層の拡張子にも当たらない）`] : [];
   });
 }
@@ -40,8 +35,8 @@ describe("テストの層", () => {
       "a.spec.ts（どの層の拡張子にも当たらない）",
       "b.test.js（どの層の拡張子にも当たらない）",
     ]);
-    expect(strayTests(["src/web/App.test.tsx"])[0]).toContain("まだ組んでいない層");
-    expect(strayTests(["src/db/x.db.test.ts"])[0]).toContain("まだ組んでいない層");
+    expect(layerOf("src/web/App.test.tsx")).toBe("browser");
+    expect(layerOf("src/db/x.db.test.ts")).toBe("db");
     expect(layerOf("src/worker/index.workers.test.ts")).toBe("workers");
     expect(layerOf("tests/x.shell.test.ts")).toBe("shell");
     expect(layerOf("scratch/x.test.ts")).toBeNull();
@@ -64,10 +59,10 @@ describe("テストの層", () => {
     }[];
     const byName = new Map(projects.map((p) => [p.test?.name, p.test]));
     expect(byName.get("node")?.include).toEqual([LAYERS.node]);
-    expect(byName.get("node")?.exclude).toEqual(
-      expect.arrayContaining([LAYERS.workers, LAYERS.shell, RESERVED_LAYERS.db.include]),
-    );
+    expect(byName.get("node")?.exclude).toEqual(expect.arrayContaining([LAYERS.workers, LAYERS.shell, LAYERS.db]));
     expect(byName.get("workers")?.include).toEqual([LAYERS.workers]);
+    expect(byName.get("browser")?.include).toEqual([LAYERS.browser]);
+    expect(byName.get("db")?.include).toEqual(process.env["VITEST_DB"] === "1" ? [LAYERS.db] : undefined);
     // shell は VITEST_SHELL=1 のときだけ組む（pnpm test には入らない）。
     expect(byName.has("shell")).toBe(Boolean(process.env["VITEST_SHELL"]));
   });

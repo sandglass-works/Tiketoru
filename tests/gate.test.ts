@@ -7,10 +7,21 @@ import { parse } from "yaml";
 import { sourceTexts } from "./lib/sources.ts";
 
 /** ゲートが回す工程（package.json の script 名）。CI の必須チェックはこれを回す `pnpm gate` の1本。 */
-export const GATE_STEPS = ["typecheck", "lint", "build", "test", "format:check", "test:shell"] as const;
+export const GATE_STEPS = [
+  "typecheck",
+  "lint",
+  "build",
+  "browser:install",
+  "test",
+  "format:check",
+  "test:shell",
+] as const;
 
 /** 生成物を書く工程と読む工程。1つのレーンで、この順に直列で回す。 */
-const SERIAL = ["typecheck", "lint", "build"] as const;
+const SERIAL = [
+  ["typecheck", "lint", "build"],
+  ["browser:install", "test"],
+] as const;
 
 const read = (rel: string): string => {
   const text = sourceTexts({ roots: [rel] })[0]?.text;
@@ -48,12 +59,14 @@ export function gateViolations(script: string, scripts: Readonly<Record<string, 
   if (!before("unset $(git rev-parse --local-env-vars)"))
     out.push("git のリポジトリ指定の env を工程より前に外していない");
 
-  const at = SERIAL.map((n) => steps.find((s) => s.name === n)?.at ?? -1);
-  const inOrder = at.every((pos, i) => pos >= 0 && (i === 0 || pos > (at[i - 1] ?? Infinity)));
-  const first = at[0] ?? -1;
-  const last = at[at.length - 1] ?? -1;
-  if (!inOrder || code.slice(first, last).includes("&\n")) {
-    out.push(`${SERIAL.join(" → ")} を1つのレーンで直列に回していない`);
+  for (const lane of SERIAL) {
+    const at = lane.map((n) => steps.find((s) => s.name === n)?.at ?? -1);
+    const inOrder = at.every((pos, i) => pos >= 0 && (i === 0 || pos > (at[i - 1] ?? Infinity)));
+    const first = at[0] ?? -1;
+    const last = at[at.length - 1] ?? -1;
+    if (!inOrder || code.slice(first, last).includes("&\n")) {
+      out.push(`${lane.join(" → ")} を1つのレーンで直列に回していない`);
+    }
   }
   return out;
 }
@@ -94,9 +107,11 @@ describe("品質ゲート", () => {
   it("CI・push の前・pnpm gate が同じスクリプトを呼ぶ", () => {
     expect(pkg.scripts["gate"]).toBe("bash scripts/gate.sh");
     expect(withoutComments(read(".husky/pre-push"))).toMatch(/^bash scripts\/gate\.sh$/m);
-    const ci = parse(read(".github/workflows/ci.yml")) as { jobs: Record<string, { steps?: { run?: string }[] }> };
-    const runs = Object.values(ci.jobs).flatMap((j) => (j.steps ?? []).map((s) => s.run?.trim()));
-    expect(runs).toContain("pnpm gate");
+    const ci = parse(read(".github/workflows/ci.yml")) as {
+      jobs: { "quality-gate": { steps: { run?: string; env?: Record<string, string> }[] } };
+    };
+    const gate = ci.jobs["quality-gate"].steps.find((s) => s.run?.trim() === "pnpm gate");
+    expect(gate?.env?.["VITEST_DB"]).toBe("1");
   });
 
   it("pre-commit は公開の見張りと lint-staged（自動修正と整形）だけを回す", () => {

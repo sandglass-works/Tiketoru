@@ -47,7 +47,7 @@ export default defineConfig(
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       parser: tseslint.parser,
-      // 型情報は `pnpm typecheck` と同じ4つの tsconfig から引く（どれにも入らないファイルは typecheck-coverage が落とす）。
+      // 型情報は `pnpm typecheck` と同じ tsconfig から引く（どれにも入らないファイルは typecheck-coverage が落とす）。
       parserOptions: { project: [...TSCONFIGS], tsconfigRootDir: import.meta.dirname },
     },
     plugins: { tiketoru: { rules: { "max-lines": maxLinesRule } }, scan: scanPlugin },
