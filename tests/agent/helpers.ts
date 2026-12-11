@@ -66,7 +66,7 @@ export const hookOutput = (stdout: string) => JSON.parse(stdout) as HookOutput;
 /** .claude/settings.json（使う項目だけ）。 */
 export interface Settings {
   readonly permissions: Record<"allow" | "deny" | "ask", string[]>;
-  readonly hooks: Record<string, { matcher?: string; hooks: { type: string; command: string }[] }[]>;
+  readonly hooks: Record<string, { matcher?: string; hooks: { type: string; command: string; timeout?: number }[] }[]>;
 }
 
 export const settings = () => JSON.parse(read(".claude/settings.json")) as Settings;

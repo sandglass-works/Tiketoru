@@ -22,6 +22,8 @@ node_modules
 # エージェントの手元の設定と、タスクごとの worktree
 .claude/settings.local.json
 .claude/worktrees/
+# worktree ごとの dev サーバーの待受ポート（scripts/worktree/layout.ts）
+/.dev-port
 
 # エージェントが撮った画像と Playwright MCP の出力。画像はコミットしない（履歴から消せない）
 /screenshots/

@@ -15,6 +15,8 @@ developer_instructions = '''
 - Claude Code の道具の読み替え:
   - サブエージェント（skill `delegate` の「Claude のサブエージェント」）→ Codex のサブエージェント。使えなければ自分で調べる。
   - 裏で立てるコマンド（dev サーバーなど）は、終わったら自分が立てた分だけ PID で止める。
+  - `EnterWorktree`（skill `start` の worktree を作って入る）→ `pnpm wt:new <name に渡す名前>` を本体のクローンで流し、stdout に出たパスを以降の作業ディレクトリにする（コマンドごとに `cd <パス> && …`）。Codex 自身の worktree 機能は使わない（フックの用意と片づけから外れる）。
+  - `ExitWorktree` → 本体のクローンへ戻る。消すなら `pnpm wt:rm <パス>`。
 - `.claude/settings.json` の deny / ask と hook は Codex にも効かせてある。止められたら回避策を探さず、理由に従う（必要なら人に頼む）。
 - `.claude/rules/*.md`（触るパスごとの規約）は hook がファイルを触った時点で載せる。編集するファイルの規約がまだ載っていなければ、そのパスに当たる `paths:` を持つ規約を自分で開いて読む。
 '''

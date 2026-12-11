@@ -1,0 +1,21 @@
+# pull / merge のあと、マージ済みの PR の worktree とローカルのブランチを片づける（`pnpm wt:prune` と同じ。docs/worktree.md）。
+# 走るのはメインの作業場所だけ。worktree の中の pull では、自分の足元を消しに行かないよう何もしない
+# （git-dir と git-common-dir が違えば worktree の中）。
+# 片づけは**裏で走らせ、pull はすぐ終える**。GitHub への問い合わせと削除を待つ理由が無い。標準入出力を全部付け替えないと、
+# git（と VS Code の同期ボタン）がパイプが閉じるのを待ち続けて結局同期になる。HUP を無視して、端末を閉じても落とさない。
+# 経過は git の共通ディレクトリの wt-prune.log に残す（GUI の pull ではフックの出力が見えない）。
+# 利用者のシェル（$SHELL -c）経由で起こすのは、ディレクトリで切り替える gh のアカウントの設定を通すため。
+# 1回だけ飛ばす: SKIP_WT_PRUNE=1 git pull
+# husky は `sh -e` で呼ぶので POSIX sh で書く。
+[ -z "${CI:-}" ] || exit 0
+[ -z "${SKIP_WT_PRUNE:-}" ] || exit 0
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+[ "$(git rev-parse --path-format=absolute --git-dir)" = "$common" ] || exit 0
+run="$(git rev-parse --show-toplevel)/scripts/worktree/run.sh"
+[ -f "$run" ] || exit 0
+(
+  trap '' HUP
+  echo "post-merge: $(date '+%Y-%m-%d %H:%M:%S') に片づけを始めた"
+  WT_RUN="$run" "${SHELL:-/bin/sh}" -c 'exec sh "$WT_RUN" prune' || echo "post-merge: 片づけに失敗した。あとで pnpm wt:prune を流す"
+) >"$common/wt-prune.log" 2>&1 </dev/null &
+exit 0

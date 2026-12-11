@@ -12,6 +12,7 @@ const SELF = "tests/lib/sources.test.ts";
 const ALLOWED_OWN_WALK: Readonly<Record<string, string>> = {
   "tests/lib/sources.ts": "集め方そのものの実体",
   ".claude/hooks/lib/rules.ts": "テストではなくフックの本体。触ったパスに当たる規約を読む",
+  "scripts/worktree/setup.ts": "テストではなく worktree の用意。メインの頂点の秘密のファイルを写す",
 };
 
 /** ファイルの集め方を自前で書いている箇所を `相対パス:行（理由）` で返す。コメントの中の言及は数えない。 */

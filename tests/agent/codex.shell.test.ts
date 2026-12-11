@@ -2,6 +2,8 @@
  * Codex の形の入力を変換スクリプト（.codex/hooks/claude-hooks.sh）に流し、Claude Code と同じフックが効くことを確かめる。
  */
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CHILD_TIMEOUT_MS, childEnv } from "../lib/child-env.ts";
@@ -26,6 +28,16 @@ describe("変換スクリプト（.codex/hooks/claude-hooks.sh）に Codex の�
 
   it("シェルのマージを止める", () => {
     expect(run({ tool_name: "Bash", tool_input: { command: "gh pr merge 1" } })?.permissionDecision).toBe("deny");
+  });
+
+  it("本体のクローンでのブランチの切り替えを止め、worktree の中では通す", () => {
+    const main = mkdtempSync(join(tmpdir(), "codex-switch-"));
+    mkdirSync(join(main, ".git"));
+    mkdirSync(join(main, "wt"));
+    writeFileSync(join(main, "wt", ".git"), `gitdir: ${join(main, ".git", "worktrees", "wt")}\n`);
+    const bash = (command: string) => run({ tool_name: "Bash", tool_input: { command } })?.permissionDecision;
+    expect(bash(`cd ${main} && git switch -c feat/1-x`)).toBe("deny");
+    expect(bash(`cd ${join(main, "wt")} && git switch -c feat/1-x`)).toBeUndefined();
   });
 
   it("シェルで秘密のファイルを読むのを止める", () => {

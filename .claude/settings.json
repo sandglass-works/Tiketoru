@@ -11,6 +11,10 @@
       "Bash(pnpm gate *)",
       "Bash(pnpm guard *)",
       "Bash(git worktree list *)",
+      "Bash(pnpm wt:new *)",
+      "Bash(pnpm wt:setup *)",
+      "Bash(pnpm wt:prune --dry-run *)",
+      "Bash(pnpm dev:stop *)",
       "Bash(gh issue create *)",
       "Bash(gh issue edit *)",
       "Bash(gh issue comment *)",
@@ -54,6 +58,28 @@
       {
         "matcher": "Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob",
         "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" pre-tool-use.ts" }]
+      }
+    ],
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SHELL:-/bin/sh}\" -c 'exec \"$CLAUDE_PROJECT_DIR/scripts/worktree/run.sh\" new'",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${SHELL:-/bin/sh}\" -c 'exec \"$CLAUDE_PROJECT_DIR/scripts/worktree/run.sh\" rm'",
+            "timeout": 120
+          }
+        ]
       }
     ]
   }

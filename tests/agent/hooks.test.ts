@@ -34,6 +34,11 @@ beforeAll(() => {
     mkdirSync(join(dir, name, ".git"), { recursive: true });
     writeFileSync(join(dir, name, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
   }
+  // 本体のクローン（on-main・on-feat。`.git` がディレクトリ）の中の、追加の worktree（`.git` がファイル）。
+  mkdirSync(join(dir, "on-feat", "wt", "src"), { recursive: true });
+  writeFileSync(join(dir, "on-feat", "wt", ".git"), `gitdir: ${join(dir, "on-feat", ".git", "worktrees", "wt")}\n`);
+  mkdirSync(join(dir, "on-feat", "src"), { recursive: true });
+  writeFileSync(join(dir, "on-feat", "src", "a.ts"), "x\n");
   process.env[LOCAL_LIST_ENV] = join(dir, "list.txt");
 });
 
@@ -119,6 +124,33 @@ const PUSH_BY_BRANCH: readonly [string, string, string, boolean][] = [
   ["サブシェルの cd は外へ残らない", "(cd on-main) && git -C on-feat push", ".", false],
 ];
 
+/** 場所で決まるブランチの切り替え。止めるのは本体のクローン（on-feat）の中だけ。 */
+const SWITCH_BY_PLACE: readonly [string, string, string, boolean][] = [
+  ["本体で git switch <ブランチ>", "git switch feat/9-x", "on-feat", true],
+  ["本体で git switch -c", "git switch -c feat/9-x", "on-feat", true],
+  ["本体で git switch -c（くっつけた形）", "git switch -cfeat/9-x", "on-feat", true],
+  ["本体で git checkout -b", "git checkout -b feat/9-x origin/main", "on-feat", true],
+  ["本体で git checkout <ブランチ>", "git checkout feat/9-x", "on-feat", true],
+  ["本体で前のブランチへ", "git checkout -", "on-feat", true],
+  ["本体で HEAD を外す", "git switch --detach origin/main", "on-feat", true],
+  ["本体で gh pr checkout", "gh pr checkout 12", "on-feat", true],
+  ["cd で本体へ入ってから", "cd on-feat && git switch feat/9-x", ".", true],
+  ["git -C で本体を指す", "git -C on-feat checkout -b feat/9-x", ".", true],
+  ["worktree の中から git -C で本体を指す", "git -C .. switch feat/9-x", "on-feat/wt", true],
+  ["本体で main へ戻る", "git switch main", "on-feat", false],
+  ["本体で main へ戻る（checkout）", "git checkout main && git pull --ff-only", "on-feat", false],
+  ["本体でファイルを戻す", "git checkout -- src/a.ts", "on-feat", false],
+  ["本体でコミットからファイルを戻す", "git checkout HEAD~1 -- src/a.ts", "on-feat", false],
+  ["本体で在るパスを戻す", "git checkout src/a.ts", "on-feat", false],
+  ["worktree の中での切り替え", "git switch -c feat/9-x", "on-feat/wt", false],
+  ["worktree の中での gh pr checkout", "gh pr checkout 12", "on-feat/wt", false],
+  ["cd で worktree へ入ってから", "cd wt && git checkout feat/9-x", "on-feat", false],
+  ["git -C で worktree を指す", "git -C wt switch feat/9-x", "on-feat", false],
+  ["git の外", "git switch feat/9-x", ".", false],
+  ["行き先が分からない cd", 'cd "$X" && git switch feat/9-x', "on-feat", false],
+  ["検索語として出るだけ", 'grep -rn "git switch -c" docs', "on-feat", false],
+];
+
 const MUST_ALLOW: readonly [string, string][] = [
   ["普通の PR", `gh pr create --title "座席の仮押さえ" --body "決済が終わったら確定する"`],
   ["普通の本文のファイル", "gh pr create --title x --body-file body-ok.md"],
@@ -163,6 +195,12 @@ describe("エージェントのフック", () => {
     else expect(reason).toBeUndefined();
   });
 
+  it.each(SWITCH_BY_PLACE)("ブランチの切り替え（%s）", async (_, command, where, denied) => {
+    const reason = await bash(command, join(dir, where));
+    if (denied) expect(reason).toMatch(/worktree/);
+    else expect(reason).toBeUndefined();
+  });
+
   it("止めた理由に手元の語そのものを出さない", async () => {
     const reason = await bash(`gh pr create --title x --body "${LOCAL_WORD}"`);
     expect(reason).toContain("手元の語の一覧の2行目");
@@ -199,6 +237,21 @@ describe("フックの登録と可搬性", () => {
     expect(entry?.matcher?.split("|")).toEqual(
       expect.arrayContaining(["Bash", "Read", "Edit", "MultiEdit", "Write", "NotebookEdit", "Grep", "Glob"]),
     );
+  });
+
+  it("worktree の入口は作成スクリプト1本（WorktreeCreate / WorktreeRemove に scripts/worktree/run.sh を登録）", () => {
+    const hooks = settings().hooks;
+    for (const [event, sub, timeout] of [
+      ["WorktreeCreate", "new", 600],
+      ["WorktreeRemove", "rm", 120],
+    ] as const) {
+      const hook = hooks[event]?.[0]?.hooks[0];
+      // 利用者のシェル経由で起こす（ディレクトリで切り替える gh のアカウントや PATH を通す）。
+      expect(hook?.command).toBe(`"\${SHELL:-/bin/sh}" -c 'exec "$CLAUDE_PROJECT_DIR/scripts/worktree/run.sh" ${sub}'`);
+      expect(hook?.timeout).toBe(timeout);
+    }
+    // allow に書いても効かない（EnterWorktree は name を渡して作らせる）。
+    expect(JSON.stringify(settings().permissions)).not.toContain("EnterWorktree");
   });
 
   it("checks/ の判定は、すべて checks/index.ts に登録されている", () => {
