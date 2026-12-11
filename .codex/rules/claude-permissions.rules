@@ -1,0 +1,18 @@
+# .claude/settings.json の Bash の deny / ask を Codex の規則へ写したもの（deny → forbidden・ask → prompt）。
+# 真実源は settings.json。足したらここにも写す（漏れは tests/agent/codex.test.ts が落とす）。
+# 途中に `*` が入るもの・環境変数の代入で始まるものは先頭一致で書けないので写さず、フックが止める（理由はテストの表）。
+
+prefix_rule(pattern = ["gh", "pr", "merge"], decision = "forbidden", justification = "マージは人が押す（CLAUDE.md「ブランチと PR」）")
+prefix_rule(pattern = ["gh", "auth", "token"], decision = "forbidden", justification = "トークンが取れればフックの外からマージも削除もできる")
+prefix_rule(pattern = ["gh", "issue", "delete"], decision = "forbidden", justification = "取り消せない")
+prefix_rule(pattern = ["gh", "repo", "delete"], decision = "forbidden", justification = "取り消せない")
+prefix_rule(pattern = ["gh", "release", "delete"], decision = "forbidden", justification = "取り消せない")
+prefix_rule(pattern = ["git", "commit", "--no-verify"], decision = "forbidden", justification = "git のフック（公開の見張り）を飛ばさない")
+prefix_rule(pattern = ["git", "push", "--no-verify"], decision = "forbidden", justification = "git のフック（公開の見張り）を飛ばさない")
+prefix_rule(pattern = ["gh", "repo", "edit"], decision = "prompt", justification = "リポジトリの設定は人がその場で判断する")
+prefix_rule(pattern = ["pnpm", "deploy"], decision = "prompt", justification = "本番へのデプロイは人がその場で判断する")
+prefix_rule(pattern = ["pnpm", "run", "deploy"], decision = "prompt", justification = "本番へのデプロイは人がその場で判断する")
+prefix_rule(pattern = ["cf", "deploy"], decision = "prompt", justification = "本番へのデプロイは人がその場で判断する")
+prefix_rule(pattern = ["wrangler", "deploy"], decision = "prompt", justification = "本番へのデプロイは人がその場で判断する")
+prefix_rule(pattern = ["wrangler", "secret"], decision = "prompt", justification = "本番の秘密の値を扱う")
+prefix_rule(pattern = ["cf", "workers", "secrets"], decision = "prompt", justification = "本番の秘密の値を扱う")

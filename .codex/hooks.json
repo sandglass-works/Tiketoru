@@ -1,0 +1,36 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$root/.codex/hooks/claude-hooks.sh\" ] && exec bash \"$root/.codex/hooks/claude-hooks.sh\" PreToolUse; exit 0",
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$root/.codex/hooks/claude-hooks.sh\" ] && exec bash \"$root/.codex/hooks/claude-hooks.sh\" PostToolUse; exit 0",
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$root/.codex/hooks/claude-hooks.sh\" ] && exec bash \"$root/.codex/hooks/claude-hooks.sh\" Stop; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}
