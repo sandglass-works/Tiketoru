@@ -63,7 +63,10 @@ describe("消す（wt:rm / WorktreeRemove）", SLOW, () => {
     const { main } = fixture();
     const path = create(main, "chore-14-dirty");
     writeFileSync(join(path, "note.md"), "x\n");
-    expect(cli(main, ["rm", path]).stderr).toContain("note.md");
+    writeFileSync(join(path, "README.md"), "changed\n");
+    const r = cli(main, ["rm", path]);
+    // 行頭の状態の欄（` M`）を削りすぎず、ファイル名をそのまま出す。
+    expect(r.stderr).toContain("（README.md note.md）");
     expect(existsSync(path)).toBe(true);
     for (const file of ["remove.ts", "prune.ts"]) {
       expect(readFileSync(join(REPO_ROOT, "scripts/worktree", file), "utf8")).not.toMatch(/"--force"/);

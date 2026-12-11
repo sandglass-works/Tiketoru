@@ -17,13 +17,13 @@ export class WorktreeError extends Error {
 
 export const say = (prefix: string, message: string) => console.error(`${prefix}: ${message}`);
 
-/** git を流して stdout を返す。失敗したら投げる。 */
+/** git を流して stdout を返す（末尾の改行は落とす。行頭の空白は意味を持つので残す）。失敗したら投げる。 */
 export function git(cwd: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: TIMEOUT_MS,
-  }).trim();
+  }).trimEnd();
 }
 
 /** git を流して成否だけを返す。 */

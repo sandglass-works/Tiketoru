@@ -24,6 +24,12 @@ export const PORT_FILE = ".dev-port";
 /** worktree に割り当てるポートの範囲。メインの既定（Vite の 5173）と、その空きを探して進む先を避ける。 */
 export const PORT_RANGE = { first: 5200, last: 5299 } as const;
 
+/**
+ * Workers の inspector（デバッガ）の待受ポートは、dev サーバーのポートからこれだけずらす（5200 → 9300）。
+ * 既定の 9229 から空きを探す動きは、2つの dev サーバーを同時に起こすと同じポートを取り合って片方が落ちる。
+ */
+export const INSPECTOR_OFFSET = 4100;
+
 /** メインの作業場所の dev サーバーの待受ポート（`.dev-port` が無いときの Vite の既定）。 */
 export const MAIN_DEV_PORT = 5173;
 
@@ -100,12 +106,12 @@ export function readDevPort(root: string): number | undefined {
 }
 
 /**
- * 範囲から、他の作業場所が持っていない・いま listen されていないポートを選ぶ。埋まっていれば `undefined`
+ * 範囲から、他の作業場所が持っていない・いま listen されていない（inspector の分も）ポートを選ぶ。埋まっていれば `undefined`
  * （既定のポートへ落とさない。落とすとメインと取り合う）。
  */
 export function pickPort(claimed: ReadonlySet<number>, isListening: (port: number) => boolean): number | undefined {
   for (let port = PORT_RANGE.first; port <= PORT_RANGE.last; port += 1) {
-    if (!claimed.has(port) && !isListening(port)) return port;
+    if (!claimed.has(port) && !isListening(port) && !isListening(port + INSPECTOR_OFFSET)) return port;
   }
   return undefined;
 }

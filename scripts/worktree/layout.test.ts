@@ -3,7 +3,16 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { issueNumberOf, owns, parseName, pickPort, PORT_FILE, PORT_RANGE, readDevPort } from "./layout.ts";
+import {
+  INSPECTOR_OFFSET,
+  issueNumberOf,
+  owns,
+  parseName,
+  pickPort,
+  PORT_FILE,
+  PORT_RANGE,
+  readDevPort,
+} from "./layout.ts";
 
 describe("名前の読み方", () => {
   it.each([
@@ -42,6 +51,10 @@ describe("待受ポート", () => {
   it("他の作業場所が持っているものと、いま listen されているものを飛ばす", () => {
     const claimed = new Set([PORT_RANGE.first]);
     expect(pickPort(claimed, (p) => p === PORT_RANGE.first + 1)).toBe(PORT_RANGE.first + 2);
+  });
+
+  it("inspector の分（ずらしたポート）が listen されていても飛ばす", () => {
+    expect(pickPort(new Set(), (p) => p === PORT_RANGE.first + INSPECTOR_OFFSET)).toBe(PORT_RANGE.first + 1);
   });
 
   it("範囲が埋まっていれば、既定のポートへ落とさず undefined", () => {
