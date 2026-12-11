@@ -1,11 +1,13 @@
 /** worktree の消す（wt:rm / WorktreeRemove）。一時リポジトリは fixture.ts。 */
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { childEnv } from "../../tests/lib/child-env.ts";
+import { CHILD_TIMEOUT_MS, childEnv } from "../../tests/lib/child-env.ts";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
-import { cli, create, fixture, git, run, SLOW } from "./fixture.ts";
+import { CLI, cli, create, fixture, git, SLOW } from "./fixture.ts";
 import { PORT_FILE } from "./layout.ts";
 
 describe("消す（wt:rm / WorktreeRemove）", SLOW, () => {
@@ -46,17 +48,33 @@ describe("消す（wt:rm / WorktreeRemove）", SLOW, () => {
   it("その worktree の dev サーバーは止めてから消す（W13）", async () => {
     const { main } = fixture();
     const path = create(main, "chore-13-dev");
-    const port = readFileSync(join(path, PORT_FILE), "utf8").trim();
-    // 親（このテスト）は spawnSync の間は子を回収できず、止めた子がゾンビのまま「生きている」に見える。
-    // 実際の dev サーバーと同じく、回収してくれる親（ここでは init）の下で動かす。
-    const pid = run(path, "sh", [
-      "-c",
-      `"${process.execPath}" -e 'require("net").createServer().listen(${port})' >/dev/null 2>&1 & echo $!`,
-    ]).stdout.trim();
-    await new Promise((r) => setTimeout(r, 300));
-    const r = cli(main, ["rm", path]);
-    expect(r.stderr).toContain(`dev サーバーを止めた（PID: ${pid}）`);
-    expect(existsSync(path)).toBe(false);
+    const program = `
+      const server = require("node:net").createServer();
+      server.listen(0, "127.0.0.1", () => process.send(server.address().port));
+    `;
+    const child = spawn(process.execPath, ["-e", program], {
+      cwd: path,
+      env: childEnv(),
+      stdio: ["ignore", "ignore", "inherit", "ipc"],
+    });
+    const exited = once(child, "exit");
+    try {
+      const [port]: unknown[] = await once(child, "message", { signal: AbortSignal.timeout(CHILD_TIMEOUT_MS) });
+      if (typeof port !== "number") throw new Error("模擬 dev サーバーの待受ポートが取得できません");
+      writeFileSync(join(path, PORT_FILE), `${port}\n`);
+
+      // 親のイベントループを空け、wt:rm が止めた子をその場で回収する。
+      const { stderr } = await promisify(execFile)(process.execPath, [CLI, "rm", path], {
+        cwd: main,
+        env: childEnv(),
+        timeout: CHILD_TIMEOUT_MS,
+      });
+      expect(stderr).toContain(`dev サーバーを止めた（PID: ${child.pid}）`);
+      expect(existsSync(path)).toBe(false);
+    } finally {
+      child.kill();
+      await exited;
+    }
   });
 
   it("追跡外のファイルがあれば消さない。--force を使わない（W13）", () => {

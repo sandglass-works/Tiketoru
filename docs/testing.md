@@ -45,7 +45,7 @@
 
 `VITEST_DB=1` のときだけ DB の層が加わる。CI の `quality-gate` は PostgreSQL をサービスとして起動してこの値を渡す。手元でも同じコンテナに対して `PGPORT=<ポート> VITEST_DB=1 pnpm gate` で全層を回せる。
 
-`*.db.test.ts` では `tests/db/fixture.ts` の `dbTest` を使い、引数の `db` からクエリを送る。実行ごとに空の雛形に見本のマイグレーション（`tests/db/fixture.sql`）を適用し、ファイルごとに雛形から複製した DB を渡す。作成・削除は `tiketoru_test_` と UUID で生成した名前だけに限る。接続先にはループバックアドレスだけを許す。
+`*.db.test.ts` では `tests/db/fixture.ts` の `dbTest` を使い、引数の `db` からクエリを送る。実行ごとに空の雛形に開発 DB と同じマイグレーション（`src/db/migrations/`）を適用し、ファイルごとに雛形から複製した DB を渡す。作成・削除は `tiketoru_test_` と UUID で生成した名前だけに限る。接続先にはループバックアドレスだけを許す。
 
 ### 手で流す層
 

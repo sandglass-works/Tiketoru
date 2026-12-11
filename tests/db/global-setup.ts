@@ -1,6 +1,7 @@
-import { readFile } from "node:fs/promises";
 import type { TestProject } from "vitest/node";
-import { createTestDatabase, dropTestDatabase, withClient } from "./postgres.ts";
+import { prepareLocalRole, withClient } from "../../scripts/db/local.ts";
+import { runMigrations } from "../../scripts/db/migrate.ts";
+import { createTestDatabase, dropTestDatabase } from "./postgres.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -9,10 +10,12 @@ declare module "vitest" {
 }
 
 export default async function setup(project: TestProject) {
-  const migration = await readFile(new URL("./fixture.sql", import.meta.url), "utf8");
   const template = await createTestDatabase();
   try {
-    await withClient(template, (db) => db.query(migration));
+    await withClient(template, async (client) => {
+      await prepareLocalRole(client);
+      await runMigrations(client);
+    });
     project.provide("dbTemplate", template);
   } catch (error) {
     await dropTestDatabase(template);
