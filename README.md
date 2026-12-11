@@ -10,5 +10,6 @@ Node.js 24 と pnpm（`package.json` の `packageManager` の版）を使う。
 
 ```sh
 pnpm install   # git のフック（公開の見張り）も入る
-pnpm gate      # 型検査とテスト
+pnpm dev       # 画面と API を手元の Workers の実行環境で動かす（cf dev）
+pnpm gate      # 型検査・lint・テスト・本番 mode のビルド（CI の quality-gate と同じ中身）
 ```

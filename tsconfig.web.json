@@ -1,0 +1,14 @@
+{
+  // 画面（React の SPA）。ブラウザで動くので DOM を入れ、Workers と Node の型は入れない。
+  // 読めるのは src/web・src/domain・src/lib と、src/worker の型だけ（tests/layers.test.ts）。
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": []
+  },
+  "include": ["src/web", "src/domain", "src/lib"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

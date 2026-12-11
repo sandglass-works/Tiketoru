@@ -1,0 +1,22 @@
+{
+  // Worker 側（入口・Durable Objects・外とのつなぎ・ドメイン・土台）。Workers の実行環境の型は cf が
+  // cloudflare.config.ts から生成する（.cloudflare/types。`pnpm typecheck` が先に作る）。DOM も Node も入れない。
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "types": []
+  },
+  "include": [
+    "src/worker",
+    "src/durable",
+    "src/db",
+    "src/payments",
+    "src/domain",
+    "src/lib",
+    "cloudflare.config.ts",
+    ".cloudflare/types"
+  ],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

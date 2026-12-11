@@ -15,18 +15,34 @@
   },
   "type": "module",
   "scripts": {
-    "typecheck": "tsc6 --noEmit",
+    "dev": "cf dev",
+    "build": "cf build --mode production",
+    "typecheck": "cf workers types -q && tsc6 -p tsconfig.json && tsc6 -p tsconfig.worker.json && tsc6 -p tsconfig.web.json",
+    "lint": "eslint --flag unstable_native_nodejs_ts_config --max-warnings 0 .",
     "test": "vitest run",
     "test:shell": "VITEST_SHELL=1 vitest run --project shell",
     "guard": "node scripts/public-guard/cli.ts",
-    "gate": "pnpm typecheck && pnpm test && pnpm test:shell",
+    "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:shell && pnpm build",
     "prepare": "husky"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.3",
     "@types/node": "^24.10.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "cf": "1.1.0",
+    "eslint": "10.16.0",
     "husky": "9.1.7",
     "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.75.0",
     "unbash": "6.0.5",
+    "vite": "8.4.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "hono": "5.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

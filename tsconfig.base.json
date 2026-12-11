@@ -1,0 +1,17 @@
+{
+  // 型検査の厳格な設定。道具・Worker・画面の3つの tsconfig がここから継ぐ（仕様 new-project の NP13）。
+  // 後から緩めない。`!` で黙らせず、無ければ理由つきで throw する。
+  "compilerOptions": {
+    "target": "ES2023",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  }
+}
