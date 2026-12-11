@@ -114,6 +114,7 @@
       }
     ]
   },
+  "enabledMcpjsonServers": ["playwright"],
   "enabledPlugins": {
     "playwright@claude-plugins-official": false
   }

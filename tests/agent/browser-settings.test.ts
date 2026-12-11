@@ -21,6 +21,14 @@ describe("画面確認の入口", () => {
       ).toBe(true);
     }
   });
+  it("Claude Code はプロジェクトの playwright だけを名前で承認する", () => {
+    const approvals = JSON.parse(read(".claude/settings.json")) as {
+      enabledMcpjsonServers?: string[];
+      enableAllProjectMcpServers?: boolean;
+    };
+    expect(approvals.enabledMcpjsonServers).toEqual(["playwright"]);
+    expect(approvals.enableAllProjectMcpServers).not.toBe(true);
+  });
   it("画面確認・撮影・片づけの手順が見つかる", () => {
     expect(read("CLAUDE.md")).toMatch(/verify-ui.*browser_close.*コミット/);
     expect(read(".claude/skills/verify-ui/SKILL.md")).toContain("pnpm dev:stop");

@@ -35,6 +35,8 @@
 
 `pnpm browser:install` で Chromium の headless shell を用意する。Claude Code と Codex は、作業場所のプロジェクト設定から同じ `playwright` を起動する。接続先は `pnpm mcp:setup --dry-run` が示す localhost のポートだけ。通常の開始で設定を自動生成し、`pnpm mcp:setup` でも準備し直せる。ユーザースコープへの登録は不要。既に開いていたセッションは、対象の worktree でプロジェクトの MCP に接続し直す。
 
+Claude Code は、信頼済みのリポジトリでプロジェクト設定の `enabledMcpjsonServers` に挙げた `playwright` を承認する。worktree の信頼は本体のクローンを基準にする。各 worktree で `claude mcp get playwright` を実行し、`Scope: Project config`、`Status: ✔ Connected` と引数の `scripts/browser/cli.ts` を確かめる。[Claude Code の MCP 承認と信頼](https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust)・[worktree の信頼の範囲](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)
+
 `scratch/playwright/profile/` にこの worktree 専用の永続プロファイルを置く。画像は `screenshots/`、MCP の出力は `.playwright-mcp/` に置く。いずれも gitignore 済み。手元の画面確認の手順は skill `verify-ui`、テストの時刻帯は [testing.md](testing.md)。
 
 | 操作 | どこまで閉じるか |
