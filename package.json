@@ -23,7 +23,8 @@
     "test:shell": "VITEST_SHELL=1 vitest run --project shell",
     "guard": "node scripts/public-guard/cli.ts",
     "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:shell && pnpm build",
-    "prepare": "husky"
+    "prepare": "husky",
+    "github:check": "node scripts/github-settings/check.ts"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.3",
@@ -38,7 +39,8 @@
     "typescript-eslint": "8.75.0",
     "unbash": "6.0.5",
     "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   },
   "dependencies": {
     "hono": "5.0.1",

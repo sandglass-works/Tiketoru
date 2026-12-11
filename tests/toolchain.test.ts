@@ -2,7 +2,8 @@
  * ランタイムの版とパッケージマネージャを1か所で決めていることを固定する。
  *
  * - Node の版の正は `.nvmrc`（メジャーだけ）。`engines.node`・`devEngines.runtime` をそれに合わせ、CI は版を書かずに
- *   `devEngines.runtime` から入れる（.github/actions/setup/action.yml）。Dockerfile を置いたら `FROM node:<メジャー>` に合わせる。
+ *   `devEngines.runtime` から入れる（.github/actions/setup/action.yml。ワークフローに版を書かないことは workflows.test.ts）。
+ *   Dockerfile を置いたら `FROM node:<メジャー>` に合わせる。
  * - パッケージマネージャは pnpm だけ（`packageManager` に版を固定）。他の lockfile を置かない。
  */
 import { readFileSync } from "node:fs";
@@ -49,10 +50,6 @@ export function toolchainMismatches({ nvmrc, packageJson, files }: ToolchainInpu
     const name = rel.split("/").at(-1) ?? rel;
     if (FOREIGN_LOCKFILES.has(name)) out.push(`${rel}（pnpm 以外の lockfile）`);
     if (name === ".node-version" || name === ".tool-versions") out.push(`${rel}（Node の版を .nvmrc の外で決めている）`);
-    if (rel.startsWith(".github/")) {
-      if (/actions\/setup-node@/.test(text)) out.push(`${rel}（setup-node で版を決めている。devEngines.runtime から入れる）`);
-      if (/\bnode-version\b/.test(text)) out.push(`${rel}（node-version を書いている）`);
-    }
     if (/(^|\/)Dockerfile[^/]*$/.test(rel)) {
       for (const [, tag] of text.matchAll(/^FROM\s+node:(\S+)/gim)) {
         if (!tag?.startsWith(`${major}`) || /^\d/.test(tag.slice(major.length))) {
@@ -95,11 +92,10 @@ describe("ランタイムの版とパッケージマネージャ", () => {
           { rel: "web/package-lock.json", text: "" },
           { rel: "yarn.lock", text: "" },
           { rel: ".node-version", text: "24" },
-          { rel: ".github/workflows/ci.yml", text: "- uses: actions/setup-node@v4\n  with:\n    node-version: 24" },
           { rel: "Dockerfile", text: "FROM node:240\nFROM node:22-slim" },
         ],
       }),
-    ).toHaveLength(10);
+    ).toHaveLength(8);
     expect(toolchainMismatches({ ...good, nvmrc: "v24.1" })).toEqual([expect.stringContaining(".nvmrc")]);
   });
 
