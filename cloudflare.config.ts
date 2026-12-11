@@ -49,7 +49,7 @@ export default defineConfig(({ mode }) => {
       assets: {
         // 画面の URL はどれも index.html を返し、画面側のルーターが受ける。API は Worker が先に受ける。
         notFoundHandling: "single-page-application",
-        runWorkerFirst: ["/api/*"],
+        runWorkerFirst: ["/api", "/api/*"],
       },
     },
   };
