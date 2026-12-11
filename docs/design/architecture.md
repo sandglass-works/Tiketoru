@@ -112,18 +112,69 @@ flowchart TB
 
 デプロイの順番は、DB のマイグレーション（古い版のコードでも動く形）→ Worker。Durable Objects のクラスの削除・改名は戻せないので、他の変更と混ぜずに単独で出す。デプロイは販売の時間帯を避ける（Durable Objects がその場で作り直され、処理中の要求が失敗するため）。
 
-## ディレクトリの構成（予定）
+## ディレクトリの構成と層
 
-実装の段で、層の向きをテストで守る形にして確定する。
+画面と Worker を1つの Vite のプロジェクトにし、`cf dev`（Cloudflare Vite plugin）で両方を手元の workerd で動かす。
 
 ```text
 src/
-  web/        画面（React・TanStack Router）
-  worker/     Worker の入口（fetch・queue・scheduled）と API のルート
+  worker/     Worker の入口（fetch・queue・scheduled）と API のルート（Hono）
+  web/        画面（React の SPA。入口は index.html → src/web/main.tsx）
   durable/    Durable Objects のクラス
-  domain/     業務の判定（score・仮押さえ・状態遷移）。実行環境に依らない関数で、ここに単体テストを厚く書く
   db/         スキーマ・マイグレーション・問い合わせ
   payments/   決済サービスの口と実装（Stripe・模擬）
-  lib/        土台の道具（暦日・トークン・JSON）
-cloudflare.config.ts
+  domain/     業務の判定（score・仮押さえ・状態遷移）。実行環境に依らない関数で、ここに単体テストを厚く書く
+  lib/        土台の道具（暦日・区分値の型ガード・JSON）。src/ の他を読まない
+cloudflare.config.ts   Worker の設定と環境の表
+vite.config.ts
 ```
+
+### 層の地図
+
+上の段は下の段を読める。下から上は読めない。同じ段どうしは読めるが、循環は作らない。
+正は `tests/layers.test.ts` の定数で、この表はその写し。置き場を足すときは両方を直す。
+
+| 段 | 置き場 | 決まり |
+| --- | --- | --- |
+| 道具 | `scripts/`・`tests/`・`.claude/hooks/`・`*.test.ts(x)`・頂点の `*.config.ts` | 何でも読める。アプリからは読まない |
+| 入口 | `src/worker/`・`src/web/` | `src/web` が読めるのは `src/domain`・`src/lib` と、`src/worker` の型（`import type`）だけ。`src/worker` は `src/web` を読まない |
+| Durable Objects | `src/durable/` | |
+| 外とのつなぎ | `src/db/`・`src/payments/` | |
+| ドメイン | `src/domain/` | 土台だけを読む。DB・決済・実行環境に触らない |
+| 土台 | `src/lib/` | `src/` の他を読まない |
+
+- 画面の制限は、ブラウザに配る束に Worker 側の実装（DB のドライバ・秘密を扱うコード）を入れないため。API の型を画面と共有するときは `import type` で読む（実行時のコードには残らない）。
+- ドメインを外とのつなぎより下に置くのは、業務の判定を Durable Objects と消費者の両方から同じ関数で呼び、実行環境なしで単体テストするため。
+
+### 型検査の分け方
+
+動く場所ごとに型の世界が違うので、tsconfig を3つに分け、厳格な設定は `tsconfig.base.json` から継ぐ。
+
+| tsconfig | 対象 | 型の世界 |
+| --- | --- | --- |
+| `tsconfig.json` | 道具・テスト・設定ファイル | Node |
+| `tsconfig.worker.json` | `src/` の画面以外と `cloudflare.config.ts` | Workers（`cf workers types` が `cloudflare.config.ts` から `.cloudflare/types` を生成する） |
+| `tsconfig.web.json` | `src/web`・`src/domain`・`src/lib` | ブラウザ（DOM） |
+
+`src/domain` と `src/lib` は Worker 側と画面の両方で型検査されるので、どちらかの実行環境にしか無いものを使うと落ちる。
+
+### 同じ判断を1箇所で決める
+
+| 判断 | 寄せ先 | いつ作る |
+| --- | --- | --- |
+| 暦日・タイムゾーン（JST の固定オフセット）と現在時刻の取得 | `src/lib/time.ts`。テストは本番と同じ `TZ=UTC` で回す | 日付・時刻を扱う最初の段 |
+| 区分値の許可値 | `src/domain/statuses.ts`（DB の CHECK 制約もここから作る） | スキーマを作る段 |
+| 区分値の判定 | `isAllowed`（`src/lib/collections.ts`）。`as` で広げた `includes` は eslint が落とす | 済み |
+| 環境の差（mode ごと） | `cloudflare.config.ts` の `ENVIRONMENTS` | 済み |
+| 外部の呼び出し | 決済は `src/payments/` の `PaymentProvider`、メールも同じ形の口1つ | 外部の連携を書く段 |
+| API の入口（認証・入力の検査・エラーの形） | `src/worker/` の Hono のミドルウェア | 認証を作る段 |
+| 認可の判定 | 判定の関数1本 | 認証を作る段 |
+| 画面をまたぐ文言 | `src/web/copy/` | 画面を作る段 |
+
+使わないコードを先に置かないので、寄せ先のファイルは使う最初の段で作る。それまでに同じ判断を2箇所で書きそうになったら、その時点で作る。
+
+### やらないと決めたこと
+
+| やらないこと | 理由 | 考え直す条件 |
+| --- | --- | --- |
+| `cf init` の雛形が入れる Vite+（`vp` の check・format・test） | テストは Vitest、lint は eslint の自前ルールで既に回っていて、道具を二重に持つことになる | lint と整形の選定（品質ゲートの issue）で、Vite+ に寄せる方が設定が減ると分かったとき |

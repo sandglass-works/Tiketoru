@@ -14,6 +14,26 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 - gh 以外で issue・PR・コメントを書くときは、先に `pnpm -s guard text < <本文のファイル>` で確かめる。
 - 迷ったら書かない側に倒す。基準・見張りの範囲・漏れたときの手順は `docs/public-repo.md`。
 
+## コードの置き場と決まり
+
+- `src/` の層の地図（上から 入口 `worker`・`web` → `durable` → `db`・`payments` → `domain` → `lib`）に従う。下から上の import・循環・地図に無い置き場は `tests/layers.test.ts`・`tests/import-cycles.test.ts` が落とす。画面（`src/web`）は `domain`・`lib` と、`worker` の型（`import type`）だけを読む。地図と理由は `docs/design/architecture.md`。
+- 同じ判断は1箇所で決める。3箇所目では必ず括り出す。寄せ先: 暦日・タイムゾーンと現在時刻は `src/lib/time.ts`／区分値の許可値は `src/domain/statuses.ts`、判定は `isAllowed`（`src/lib/collections.ts`）／環境の差は `cloudflare.config.ts` の `ENVIRONMENTS`／外部の呼び出しは口1つ（決済は `src/payments/` の `PaymentProvider`）。まだ無い寄せ先は、使う最初の段で作る（表は `docs/design/architecture.md`）。
+- 型は `tsconfig.base.json` の厳格な設定から緩めない。`!` で黙らせず、無ければ理由つきで throw する。1ファイルはコメント・空行を除いて400行まで（eslint）。スクリプトの引数は `scripts/lib/args.ts` で読む。
+
+## 呼び名
+
+| 呼び名 | 誰か |
+| --- | --- |
+| 会員 | ログインしてチケットを買う人 |
+| 運営スタッフ | 公演の登録・販売の一時停止と再開・返金をする人 |
+| 入場口の端末 | 入場口で QR を確かめる端末（人ではなく端末として認証する） |
+
+「管理者」「ユーザー」とだけ書かない。
+
+## 画面の作り方
+
+参考にするデザインシステムを名指しして寄せ、独自のデザインを考えない（購入と決済の流れは Stripe Checkout、部品・余白・文字は GitHub Primer）。補足の説明文や副ラベルを足さず、配置と見た目で伝える。
+
 ## 進め方
 
 - 作業は GitHub の issue から始める。TODO・残課題はコードや docs に書かず issue にする。

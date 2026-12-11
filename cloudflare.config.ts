@@ -1,0 +1,56 @@
+/**
+ * Worker の設定。mode（`cf dev` は development、`cf build`・`cf deploy` は production、Vitest は test）で環境を選ぶ。
+ *
+ * 環境ごとの差はこのファイルの ENVIRONMENTS 1つに置く（「同じ判断を1箇所で」。docs/design/architecture.md の「環境」）。
+ * Worker の名前を環境ごとに変え、本番とステージングが同じ Worker を上書きしないようにする。
+ * アカウント ID・資源の ID はここに書かない（環境変数で渡す。docs/public-repo.md）。
+ */
+import { defineConfig } from "cf/config";
+import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
+
+export interface Environment {
+  /** Cloudflare 上の Worker の名前。 */
+  readonly workerName: string;
+}
+
+/** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
+export const ENVIRONMENTS = {
+  development: { workerName: "tiketoru-dev" },
+  test: { workerName: "tiketoru-test" },
+  staging: { workerName: "tiketoru-staging" },
+  production: { workerName: "tiketoru" },
+} as const satisfies Record<string, Environment>;
+
+export type EnvironmentName = keyof typeof ENVIRONMENTS;
+
+/**
+ * mode から環境を決める。mode を持たない呼び出し（API のコマンド）は development に倒す。
+ * 本番になるのは mode が production と書かれたときだけ。
+ */
+export function environmentOf(mode: string | undefined): EnvironmentName {
+  const name = mode ?? "development";
+  if (!isEnvironmentName(name)) {
+    throw new Error(`知らない mode です: ${name}（使えるのは ${Object.keys(ENVIRONMENTS).join(" / ")}）`);
+  }
+  return name;
+}
+
+function isEnvironmentName(name: string): name is EnvironmentName {
+  return Object.hasOwn(ENVIRONMENTS, name);
+}
+
+export default defineConfig(({ mode }) => {
+  const environment = ENVIRONMENTS[environmentOf(mode)];
+  return {
+    worker: {
+      name: environment.workerName,
+      compatibilityDate: "2026-12-08",
+      entrypoint,
+      assets: {
+        // 画面の URL はどれも index.html を返し、画面側のルーターが受ける。API は Worker が先に受ける。
+        notFoundHandling: "single-page-application",
+        runWorkerFirst: ["/api/*"],
+      },
+    },
+  };
+});

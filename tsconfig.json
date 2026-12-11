@@ -1,22 +1,13 @@
 {
-  // リポジトリの道具（公開の見張り・エージェントのフック・テスト）の型検査。
+  // リポジトリの道具（公開の見張り・エージェントのフック・走査テスト・設定ファイル）と、テストの型検査。Node で動く。
+  // アプリの本体は tsconfig.worker.json（Worker 側）と tsconfig.web.json（画面）が見る。
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2023",
     "lib": ["ES2023"],
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noFallthroughCasesInSwitch": true,
-    "noImplicitReturns": true,
-    "noImplicitOverride": true,
-    "noEmit": true,
-    "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts", ".claude/hooks/**/*.ts"],
-  "exclude": ["node_modules", ".claude/worktrees", "scratch", "personal-memos", "dist"]
+  "include": ["scripts", "tests", ".claude/hooks", "*.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+  "exclude": ["node_modules", ".claude/worktrees", "scratch", "personal-memos", "dist", "cloudflare.config.ts"]
 }

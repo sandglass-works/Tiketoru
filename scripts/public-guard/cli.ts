@@ -11,7 +11,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { parseArgs } from "node:util";
+import { parseCliArgs } from "../lib/args.ts";
 import { loadRules, LOCAL_LIST_FILE } from "./local.ts";
 import { isNoreplyAuthor, type Rule } from "./rules.ts";
 import { formatFindings, scanText, type Finding } from "./scan.ts";
@@ -135,7 +135,7 @@ function mergeBaseWithRemotes(localSha: string): string {
 const HELP = `使い方: node scripts/public-guard/cli.ts <staged|message <file>|push|text|files <path…>>`;
 
 function main(): number {
-  const { positionals } = parseArgs({ allowPositionals: true, strict: true, options: {} });
+  const { positionals } = parseCliArgs(process.argv.slice(2), { options: {}, allowPositionals: true, usage: HELP });
   const [mode, ...rest] = positionals;
   const { rules, hasLocalList } = loadRules(process.cwd());
   if (!hasLocalList) {

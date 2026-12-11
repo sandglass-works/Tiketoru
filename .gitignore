@@ -30,3 +30,5 @@ node_modules
 # ビルドと Cloudflare の手元の状態
 /dist/
 .wrangler/
+# cf が生成する束縛の型（.cloudflare/types）とビルドの出力（.cloudflare/output）
+.cloudflare/
