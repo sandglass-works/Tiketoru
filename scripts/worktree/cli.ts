@@ -10,6 +10,7 @@
  *
  * 失敗は理由を stderr に出して 1 で終わる（WorktreeCreate は 0 以外なら worktree へ入らない）。全体は docs/worktree.md。
  */
+import { reapBrowsers } from "../browser/processes.ts";
 import { readFileSync } from "node:fs";
 import { parseCliArgs, CliArgsError } from "../lib/args.ts";
 import { createWorktree } from "./create.ts";
@@ -74,7 +75,10 @@ function run(argv: readonly string[]): number {
     }
     case "dev-stop": {
       parseCliArgs(rest, { options: {}, usage: USAGE });
-      const stopped = stopDevServer(topOf(process.cwd()));
+      const root = topOf(process.cwd());
+      const browsers = reapBrowsers(root, false);
+      if (browsers.length) say("dev:stop", `ブラウザを止めた（PID: ${browsers.join(" ")}）`);
+      const stopped = stopDevServer(root);
       say(
         "dev:stop",
         stopped.length > 0 ? `止めた（PID: ${stopped.join(" ")}）` : "この作業場所の dev サーバーは動いていない",

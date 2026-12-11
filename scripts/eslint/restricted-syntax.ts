@@ -61,6 +61,14 @@ const TESTS = ["**/*.test.ts", "**/*.test.tsx"];
 
 export const RESTRICTED: readonly RestrictedItem[] = [
   {
+    name: "browser-language",
+    files: ["**/*.{ts,tsx,mts}"],
+    selectors: each("画面確認と同じ言語設定を scripts/browser/config.ts から渡す", [
+      "CallExpression[callee.object.name=/^(?:chromium|firefox|webkit)$/][callee.property.name='launch']:not(:has(Identifier[name='launchLanguage']))",
+      "CallExpression[callee.property.name='newContext']:not(:has(Identifier[name='contextLanguage']))",
+    ]),
+  },
+  {
     name: "allowed-values",
     files: ["**/*.{ts,tsx,mts}"],
     // 寄せ先そのものの中だけは、禁じた形で書く。

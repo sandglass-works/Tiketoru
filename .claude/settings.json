@@ -23,7 +23,10 @@
       "Bash(gh pr create *)",
       "Bash(gh pr edit *)",
       "Bash(gh pr comment *)",
-      "Bash(gh api repos/:owner/:repo/issues/*/sub_issues *)"
+      "Bash(gh api repos/:owner/:repo/issues/*/sub_issues *)",
+      "mcp__playwright__browser_close",
+      "mcp__playwright__browser_find",
+      "mcp__playwright__browser_evaluate"
     ],
     "deny": [
       "Read(./.env)",
@@ -41,7 +44,9 @@
       "Bash(gh release delete *)",
       "Bash(git commit --no-verify *)",
       "Bash(git push --no-verify *)",
-      "Bash(HUSKY=0 *)"
+      "Bash(HUSKY=0 *)",
+      "Read(./screenshots/**/*.png)",
+      "Read(./.playwright-mcp/**/*.yml)"
     ],
     "ask": [
       "Bash(gh repo edit *)",
@@ -56,8 +61,13 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob",
-        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" pre-tool-use.ts" }]
+        "matcher": "Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob|mcp__playwright__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" pre-tool-use.ts"
+          }
+        ]
       }
     ],
     "WorktreeCreate": [
@@ -81,6 +91,31 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__playwright__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" browser-stop.ts"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" browser-stop.ts"
+          }
+        ]
+      }
     ]
+  },
+  "enabledMcpjsonServers": ["playwright"],
+  "enabledPlugins": {
+    "playwright@claude-plugins-official": false
   }
 }

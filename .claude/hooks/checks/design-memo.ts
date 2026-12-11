@@ -17,7 +17,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { posix } from "node:path";
-import { outgoingPieces } from "../lib/gh.ts";
+import { prCreateFlags, outgoingPieces } from "../lib/gh.ts";
 import { positionalArgs, verbOf, type SimpleCommand } from "../lib/shell.ts";
 import type { Check } from "../lib/types.ts";
 
@@ -43,7 +43,7 @@ export const designMemoCheck: Check = ({ commands }) => {
 function judge(command: SimpleCommand, stdinTexts: readonly string[]): string | undefined {
   const dir = command.cwd;
   if (dir === undefined) return undefined;
-  const flags = createFlags(command.argv);
+  const flags = prCreateFlags(command.argv);
   if (flags.repo !== undefined) return undefined;
   const pieces = outgoingPieces(command, dir, stdinTexts);
   if (pieces.some((p) => MEMO_LINK.test(p.text))) return undefined;
@@ -66,34 +66,6 @@ function judge(command: SimpleCommand, stdinTexts: readonly string[]): string | 
     ...found.map((f) => `- ${f}`),
     "issue に `## 設計メモ` をコメントして承認を取り、そのコメントの URL（`#issuecomment-`）を PR 本文の「設計メモ」の節に書いてから作り直してください。",
   ].join("\n");
-}
-
-interface CreateFlags {
-  readonly base?: string;
-  readonly head?: string;
-  readonly repo?: string;
-}
-
-const FLAG_NAMES: Record<string, keyof CreateFlags> = {
-  "--base": "base",
-  "-B": "base",
-  "--head": "head",
-  "-H": "head",
-  "--repo": "repo",
-  "-R": "repo",
-};
-
-function createFlags(argv: readonly string[]): CreateFlags {
-  const out: { -readonly [K in keyof CreateFlags]?: string } = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i] ?? "";
-    const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
-    const key = FLAG_NAMES[eq > 0 ? arg.slice(0, eq) : arg];
-    if (key === undefined) continue;
-    const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
-    if (value !== undefined && value !== "") out[key] = value;
-  }
-  return out;
 }
 
 /** git の標準出力。失敗したら `undefined`。 */

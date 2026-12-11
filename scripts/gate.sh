@@ -8,7 +8,7 @@
 #                                    取り合いで、同じコミットでも順番次第で落ちるので直列にする
 #   B: browser:install → test     … node・workers・実ブラウザの層。VITEST_DB=1 なら実 DB も回す
 #   C: format:check → duplicates → unused  … ソースを読む軽い検査
-#   D: test:shell                 … フックやスクリプトを子プロセスごと起こすテスト
+#   D: browser:install → test:shell … B と同じ Chromium を使い、B の test と並行して走る
 #
 # 先に落ちた工程で打ち切らない。工程ごとのログを溜め、終わったら落ちた工程のログだけをまとめて出す
 # （並列の出力は混ざって読めない。1回で全部の失敗を見せる方が、やり直しが少ない）。
@@ -85,7 +85,14 @@ lanes="$lanes $!"
 (
   guard_lane
   step browser:install pnpm run browser:install || exit 1
-  step test pnpm run test
+  # D のプロセスも同じグループに入れ、割り込み時の後片づけを共有する。
+  set +m
+  step test pnpm run test &
+  test_pid=$!
+  rc=0
+  step test:shell pnpm run test:shell || rc=1
+  wait "$test_pid" || rc=1
+  exit $rc
 ) </dev/null &
 lanes="$lanes $!"
 
@@ -99,11 +106,6 @@ lanes="$lanes $!"
 ) </dev/null &
 lanes="$lanes $!"
 
-(
-  guard_lane
-  step test:shell pnpm run test:shell
-) </dev/null &
-lanes="$lanes $!"
 set +m
 
 failed=0

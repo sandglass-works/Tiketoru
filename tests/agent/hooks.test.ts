@@ -274,3 +274,25 @@ describe("フックの登録と可搬性", () => {
     expect(text).not.toMatch(/^\s*set\s+-\w*e/m);
   });
 });
+
+describe("画面確認の MCP", () => {
+  const cwd = join(dir, "on-feat", "wt");
+  const check = (name: string, input: Record<string, unknown>) =>
+    decide({ tool_name: "mcp__playwright__browser_" + name, tool_input: input, cwd });
+  beforeAll(() => writeFileSync(join(cwd, ".dev-port"), "5250"));
+  it.each([
+    ["navigate", { url: "https://example.com/" }],
+    ["navigate", { url: "http://localhost:5251/" }],
+    ["navigate", { url: "file:///tmp/" }],
+    ["evaluate", { nested: [{ function: "() => location.assign('https://example.com/path')" }] }],
+  ] as const)("MUST_DENY 別の接続先 %s", async (name, input) => {
+    expect(await check(name, input)).toContain("http://localhost:5250");
+  });
+  it.each([
+    ["navigate", { url: "http://localhost:5250/performances" }],
+    ["close", {}],
+    ["find", { text: "開催日" }],
+  ] as const)("MUST_ALLOW 作業中の操作 %s", async (name, input) => {
+    expect(await check(name, input)).toBeUndefined();
+  });
+});

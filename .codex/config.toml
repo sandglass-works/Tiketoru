@@ -12,6 +12,7 @@ developer_instructions = '''
 
 - 「Claude」「エージェント」とあるのは Codex 自身のこと。「エージェントからは〜できない」は Codex にも当てはまる。
 - skill（「skill `start`」など）は `.agents/skills` に Codex の skill として載っている。名前が出たら、その SKILL.md を開いて従う。
+- 画面確認は作業場所のプロジェクトの `playwright` を使う。接続はその worktree で開き直し、割当ポートだけを見る。
 - Claude Code の道具の読み替え:
   - サブエージェント（skill `delegate` の「Claude のサブエージェント」）→ Codex のサブエージェント。使えなければ自分で調べる。
   - 裏で立てるコマンド（dev サーバーなど）は、終わったら自分が立てた分だけ PID で止める。
@@ -20,3 +21,7 @@ developer_instructions = '''
 - `.claude/settings.json` の deny / ask と hook は Codex にも効かせてある。止められたら回避策を探さず、理由に従う（必要なら人に頼む）。
 - `.claude/rules/*.md`（触るパスごとの規約）は hook がファイルを触った時点で載せる。編集するファイルの規約がまだ載っていなければ、そのパスに当たる `paths:` を持つ規約を自分で開いて読む。
 '''
+
+[mcp_servers.playwright]
+command = "sh"
+args = ["-c", 'root=$(git rev-parse --show-toplevel) && exec "$root/node_modules/.bin/node" "$root/$0" start', "scripts/browser/cli.ts"]

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "root=$(git rev-parse --show-toplevel) && exec \"$root/node_modules/.bin/node\" \"$root/$0\" start",
+        "scripts/browser/cli.ts"
+      ]
+    }
+  }
+}

@@ -84,3 +84,31 @@ export function outgoingPieces(command: SimpleCommand, cwd: string, stdinTexts: 
   }
   return pieces;
 }
+
+interface CreateFlags {
+  readonly base?: string;
+  readonly head?: string;
+  readonly repo?: string;
+}
+
+const FLAG_NAMES: Record<string, keyof CreateFlags> = {
+  "--base": "base",
+  "-B": "base",
+  "--head": "head",
+  "-H": "head",
+  "--repo": "repo",
+  "-R": "repo",
+};
+
+export function prCreateFlags(argv: readonly string[]): CreateFlags {
+  const out: { -readonly [K in keyof CreateFlags]?: string } = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? "";
+    const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
+    const key = FLAG_NAMES[eq > 0 ? arg.slice(0, eq) : arg];
+    if (key === undefined) continue;
+    const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
+    if (value !== undefined && value !== "") out[key] = value;
+  }
+  return out;
+}

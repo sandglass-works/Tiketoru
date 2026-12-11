@@ -31,9 +31,25 @@
 
 メインの作業場所は `.dev-port` を持たず、Vite の既定（5173）で起動する。
 
+## ブラウザで画面を確かめる
+
+`pnpm browser:install` で Chromium の headless shell を用意する。Claude Code と Codex は、作業場所のプロジェクト設定から同じ `playwright` を起動する。接続先は `pnpm mcp:setup --dry-run` が示す localhost のポートだけ。通常の開始で設定を自動生成し、`pnpm mcp:setup` でも準備し直せる。ユーザースコープへの登録は不要。既に開いていたセッションは、対象の worktree でプロジェクトの MCP に接続し直す。
+
+Claude Code は、信頼済みのリポジトリでプロジェクト設定の `enabledMcpjsonServers` に挙げた `playwright` を承認する。worktree の信頼は本体のクローンを基準にする。各 worktree で `claude mcp get playwright` を実行し、`Scope: Project config`、`Status: ✔ Connected` と引数の `scripts/browser/cli.ts` を確かめる。[Claude Code の MCP 承認と信頼](https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust)・[worktree の信頼の範囲](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)
+
+`scratch/playwright/profile/` にこの worktree 専用の永続プロファイルを置く。画像は `screenshots/`、MCP の出力は `.playwright-mcp/` に置く。いずれも gitignore 済み。手元の画面確認の手順は skill `verify-ui`、テストの時刻帯は [testing.md](testing.md)。
+
+| 操作 | どこまで閉じるか |
+| --- | --- |
+| `browser_close` | その接続で開いたブラウザを閉じる。人が先に起動していた dev サーバーを使ったときはここまで |
+| Stop フック | 同じセッションで開いたブラウザが15分使われていないとき、自分の dev サーバーが10分以上残っているときに、それぞれ1回片づけを促す |
+| `pnpm mcp:reap --dry-run` / `pnpm mcp:reap` | このプロファイルで30分以上開いているブラウザの PID を表示する／止める |
+| `pnpm dev:stop` | この作業場所のブラウザの終了を確かめ、所有する dev サーバーを止める。MCP は次の画面確認にも使える |
+| `pnpm wt:rm <名前>` | 削除対象のプロジェクト専用 MCP・ブラウザ・dev サーバーを止めた後、既存の使用中・変更の検査を通して worktree を消す |
+
 ## 片づけ
 
-1本消す（`wt:rm`）: その作業場所の dev サーバー（`.dev-port` で listen し、cwd が中のもの）を止める → 中でまだプロセスが動いていれば何も消さずに PID を出す → `git worktree remove`（`--force` なし。未コミット・追跡外のファイルがあれば残す）→ ブランチは残す。判定は渡されたパスのリポジトリで行い、メインと登録外のパスは消さない。
+1本消す（`wt:rm`）: その作業場所専用の MCP とブラウザ、dev サーバー（`.dev-port` で listen し、cwd が中のもの）を止める → 中でまだプロセスが動いていれば何も消さずに PID を出す → `git worktree remove`（`--force` なし。未コミット・追跡外のファイルがあれば残す）→ ブランチは残す。判定は渡されたパスのリポジトリで行い、メインと登録外のパスは消さない。
 
 マージ済みの片づけ（`wt:prune`）は、次を**全部**満たすブランチだけを消す。1つでも外れたら理由を出して残す。
 

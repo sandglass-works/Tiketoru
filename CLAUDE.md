@@ -1,11 +1,11 @@
 # このリポジトリのルール
 
-このリポジトリは public。コード・コミット（メッセージ・作者）・ブランチ名・issue・PR・コメントに書いたものは誰でも読め、履歴から消せない。
+public リポジトリ。コード・コミット（作者を含む）・ブランチ・issue・PR・コメントは公開され、履歴に残る。
 
 Tiketoru は、販売開始の瞬間にアクセスが集中する公演のチケットを、二重販売なく売るための販売システム。
 Cloudflare の上で動かす前提で作り、全体を手元で動かして確かめられるようにする。構成と選んだ理由は設計の資料（`docs/`）で決める。
 
-ここには毎ターン効かせる決定だけを置く。手順は `.claude/skills/`、触る場所ごとの規約は `.claude/rules/`、理由は `docs/`。置き場に迷ったら skill `claude-config`。規約を足すときは、先に破ったら落ちるテストを書く。
+毎ターンの決定はここ、手順は `.claude/skills/`、触る場所ごとの規約は `.claude/rules/`、理由は `docs/`。置き場に迷ったら skill `claude-config`。規約を足すときは、先に破ったら落ちるテストを書く。
 
 ## 公開してよいもの・いけないもの
 
@@ -35,16 +35,17 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 
 ## 進め方
 
-- 作業は GitHub の issue から、issue ごとの worktree で始める（skill `start`）。本体のクローンは `main` のまま置く。TODO・残課題はコードや docs に書かず issue にする。
+- 画面確認は skill `verify-ui`。終了は `browser_close`、掃除は `pnpm mcp:reap`。スクショはコミットしない。
+- 作業は GitHub の issue から、issue ごとの worktree で始める（skill `start`）。本体は `main` のまま。TODO・残課題はコードや docs に書かず issue にする。
 - `.git` は共有なので `git stash`・`git config` の書き込みをしない。片づけは自分の分だけ（`pkill`・`killall` は使わず、dev サーバーは `pnpm dev:stop`、worktree は `pnpm wt:rm`）。
 - サブエージェント・Codex に出すのは、広く読んで結論だけ要る調査と、差分で検算できる機械作業だけ。出す前に skill `delegate`。
-- 決まり・進め方はリポジトリに書く。手元のメモリに置くのは、このマシン限定のことと public に書けないことだけ。
-- 理由と手順は `docs/README.md` の索引から。
+- 決まりはリポジトリに書く。手元のメモリに置くのは、このマシン限定のことと public に書けないことだけ。
+- 文書の索引は `docs/README.md`。
 
 ## ブランチと PR
 
 - GitHub Flow。ブランチは `<種類>/<issue 番号>-<英小文字の短い名前>`（種類は `feat`・`fix`・`chore`・`docs`・`refactor`・`test`）。`origin/main` から切り、PR で `main` へ squash で入れる。
-- 変更を終えたらコミットし、追加の指示を待たずに PR を出す（skill `pr`）。品質ゲート `pnpm gate` は push 前の git のフックと CI（`quality-gate`）が回す。
+- 変更を終えたらコミットし、そのまま PR を出す（skill `pr`）。品質ゲート `pnpm gate` は push 前の git のフックと CI（`quality-gate`）が回す。
 - マージは人が押す。エージェントは PR の URL を渡して止まる（フックが止める）。
 - コミットメッセージ・PR・issue は日本語で書く。
 
@@ -55,7 +56,7 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 
 ## 触る場所で出し分けている規約
 
-開いた・書いたファイルに合わせて `.claude/rules/` から載る。先回りして読まない。
+対象のファイルを開くと載る。先回りして読まない。
 
 - `web`: 画面（参考にするデザインシステム）
 - `agent-tooling`: フック・権限・skill・Codex への写し
