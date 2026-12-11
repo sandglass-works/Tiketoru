@@ -84,4 +84,3 @@ export function outgoingPieces(command: SimpleCommand, cwd: string, stdinTexts: 
   }
   return pieces;
 }
-

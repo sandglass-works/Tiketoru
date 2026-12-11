@@ -22,6 +22,8 @@ function git(args: readonly string[]): string {
   return execFileSync("git", ["-c", "core.quotePath=false", ...args], {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
+    // 同期の呼び出しは詰まると git のフックごと返らなくなる。大きな push の差分でも足りる長さで打ち切る。
+    timeout: 60_000,
   });
 }
 
@@ -72,7 +74,12 @@ export function messageBody(text: string): string {
 export function scanIdent(source: string, name: string, email: string, rules: readonly Rule[]): Finding[] {
   const findings = scanText(`${source}の名前`, name, rules);
   if (!isNoreplyAuthor(email)) {
-    findings.push({ source: `${source}のメールアドレス`, line: 1, rule: "GitHub の noreply 以外", masked: "（伏せる）" });
+    findings.push({
+      source: `${source}のメールアドレス`,
+      line: 1,
+      rule: "GitHub の noreply 以外",
+      masked: "（伏せる）",
+    });
   }
   return findings;
 }
@@ -98,7 +105,9 @@ function pushFindings(stdin: string, rules: readonly Rule[]): Finding[] {
     if (localSha === undefined || remoteRef === undefined || remoteSha === undefined || ZERO.test(localSha)) continue;
     findings.push(...scanText("push 先のブランチ名", remoteRef, rules));
     const known = !ZERO.test(remoteSha) && gitOk(["cat-file", "-e", `${remoteSha}^{commit}`]);
-    const commits = git(known ? ["rev-list", `${remoteSha}..${localSha}`] : ["rev-list", localSha, "--not", "--remotes"])
+    const commits = git(
+      known ? ["rev-list", `${remoteSha}..${localSha}`] : ["rev-list", localSha, "--not", "--remotes"],
+    )
       .split("\n")
       .filter((s) => s !== "");
     for (const sha of commits) {
@@ -139,7 +148,9 @@ function main(): number {
   const [mode, ...rest] = positionals;
   const { rules, hasLocalList } = loadRules(process.cwd());
   if (!hasLocalList) {
-    console.error(`public-guard: ${LOCAL_LIST_FILE} が無いので、一般の規則だけで見る（docs/public-repo.md「手元の語の一覧」）`);
+    console.error(
+      `public-guard: ${LOCAL_LIST_FILE} が無いので、一般の規則だけで見る（docs/public-repo.md「手元の語の一覧」）`,
+    );
   }
   let findings: Finding[];
   switch (mode) {

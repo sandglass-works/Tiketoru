@@ -24,7 +24,13 @@ function git(...args: string[]): string {
 }
 
 function guard(args: string[], input?: string) {
-  return spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env, input, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+  return spawnSync(process.execPath, [CLI, ...args], {
+    cwd: repo,
+    env,
+    input,
+    encoding: "utf8",
+    timeout: CHILD_TIMEOUT_MS,
+  });
 }
 
 beforeEach(() => {

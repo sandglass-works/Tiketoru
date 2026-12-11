@@ -2,3 +2,5 @@
 # フックを飛ばしたコミットや、別の場所で作ったコミットもここで止まる。
 . "$(dirname "$0")/lib.sh"
 public_guard push
+# CI と同じ品質ゲート（中身は scripts/gate.sh。husky は sh で呼ぶので bash を明示する）。
+bash scripts/gate.sh

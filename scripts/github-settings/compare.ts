@@ -46,7 +46,8 @@ export function normalizeRuleset(raw: unknown): { name: string; ruleset: Normali
   }
   const rules: Record<string, Json> = {};
   for (const rule of raw["rules"]) {
-    if (!isObject(rule) || typeof rule["type"] !== "string") throw new Error(`ルールの形が想定と違う: ${JSON.stringify(rule)}`);
+    if (!isObject(rule) || typeof rule["type"] !== "string")
+      throw new Error(`ルールの形が想定と違う: ${JSON.stringify(rule)}`);
     rules[rule["type"]] = (rule["parameters"] ?? {}) as Json;
   }
   const conditions = isObject(raw["conditions"]) ? raw["conditions"] : {};
@@ -107,7 +108,8 @@ export function compareSettings(expectations: readonly Expectation[], snapshot: 
   const root = snapshot as unknown as Json;
   for (const { key, value, line } of expectations) {
     const actual = lookup(root, key);
-    if (actual === undefined) problems.push(`${line}行目 ${key}: API の値に無い（キーの打ち間違いか、API の形が変わった）`);
+    if (actual === undefined)
+      problems.push(`${line}行目 ${key}: API の値に無い（キーの打ち間違いか、API の形が変わった）`);
     else if (!isDeepStrictEqual(actual, value)) {
       problems.push(`${line}行目 ${key}: 文書 ${JSON.stringify(value)} ／ GitHub ${JSON.stringify(actual)}`);
     }
@@ -119,7 +121,9 @@ export function compareSettings(expectations: readonly Expectation[], snapshot: 
       continue;
     }
     for (const type of Object.keys(ruleset.rules)) {
-      if (!keys.some((k) => k === `rulesets.${name}.rules.${type}` || k.startsWith(`rulesets.${name}.rules.${type}.`))) {
+      if (
+        !keys.some((k) => k === `rulesets.${name}.rules.${type}` || k.startsWith(`rulesets.${name}.rules.${type}.`))
+      ) {
         problems.push(`ruleset ${name} のルール ${type} が文書に無い`);
       }
     }

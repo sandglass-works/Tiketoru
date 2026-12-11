@@ -19,14 +19,14 @@ git diff --stat origin/main...HEAD
 
 関係の無い差分（別の issue の変更・スクショ・一時生成物）が混ざっていたら止まる。
 
-## 3. 手元のゲートを回して push する
+## 3. push する
 
 ```bash
-pnpm gate
 git push -u origin HEAD
 ```
 
-落ちたら直してから回し直す。git のフック（公開の見張り）が止めたら、出た箇所を言い換える（`--no-verify` は使わない）。
+push の前に git のフックが公開の見張りと品質ゲート（`pnpm gate`）を回す。ゲートが落ちたら、出たログを読んで直してから push し直す。
+公開の見張りが止めたら、出た箇所を言い換える（`--no-verify` は使わない）。
 最新の `main` と食い違っていれば、先に `git rebase origin/main` する。
 
 ## 4. PR を作る

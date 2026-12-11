@@ -62,11 +62,14 @@ export function layerOffenders(files: readonly SourceImports[]): string[] {
     return imports.flatMap(({ to, pos, typeOnly }) => {
       const at = `${rel}:${lineOf(text, pos)}`;
       const target = layerOf(to);
-      if (target !== null && LAYERS.indexOf(from) > LAYERS.indexOf(target)) return [`${at}（${from} → ${target} の ${to}）`];
+      if (target !== null && LAYERS.indexOf(from) > LAYERS.indexOf(target))
+        return [`${at}（${from} → ${target} の ${to}）`];
       const toArea = srcArea(to);
       if (fromArea === "web" && toArea !== null && !WEB_READS.has(toArea)) {
         if (typeOnly && WEB_READS_TYPES_ONLY.has(toArea)) return [];
-        return [`${at}（画面 → src/${toArea} の ${to}${WEB_READS_TYPES_ONLY.has(toArea) ? "。型だけなら import type" : ""}）`];
+        return [
+          `${at}（画面 → src/${toArea} の ${to}${WEB_READS_TYPES_ONLY.has(toArea) ? "。型だけなら import type" : ""}）`,
+        ];
       }
       if (fromArea === "worker" && toArea === "web") return [`${at}（Worker → 画面 の ${to}）`];
       return [];
@@ -85,7 +88,12 @@ describe("層の地図", () => {
     expect(files.length).toBeGreaterThan(20);
     expect(files.flatMap((f) => f.imports).length).toBeGreaterThan(20);
     expect(files.map((f) => f.rel)).toEqual(
-      expect.arrayContaining(["src/worker/index.ts", "src/web/main.tsx", "src/lib/collections.ts", "cloudflare.config.ts"]),
+      expect.arrayContaining([
+        "src/worker/index.ts",
+        "src/web/main.tsx",
+        "src/lib/collections.ts",
+        "cloudflare.config.ts",
+      ]),
     );
     const sample = (rel: string, to: string, typeOnly = false): SourceImports => ({
       rel,

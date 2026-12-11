@@ -24,7 +24,7 @@ const snapshot = (): Snapshot => ({
 
 const DOC = [
   "| マージ方式 | `repo.allow_squash_merge: true` |",
-  "| 警告 | `security.vulnerability_alerts: true`・`repo.security_and_analysis.secret_scanning.status: \"enabled\"` |",
+  '| 警告 | `security.vulnerability_alerts: true`・`repo.security_and_analysis.secret_scanning.status: "enabled"` |',
   "| 削除 | `rulesets.main.rules.deletion: {}` |",
   "| strict | `rulesets.main.rules.required_status_checks.strict_required_status_checks_policy: false` |",
   "ほかの `pnpm gate` や `a: b` は読まない",

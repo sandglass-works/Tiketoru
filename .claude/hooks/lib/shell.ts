@@ -119,7 +119,12 @@ function cdTarget(cwd: string | undefined, args: readonly Word[]): string | unde
   return resolveFrom(cwd, word.value);
 }
 
-function toSimple(node: Command, words: readonly Word[], start: number, cwd: string | undefined): SimpleCommand | undefined {
+function toSimple(
+  node: Command,
+  words: readonly Word[],
+  start: number,
+  cwd: string | undefined,
+): SimpleCommand | undefined {
   const redirectTargets: string[] = [];
   const stdinTexts: string[] = [];
   for (const r of node.redirects) {

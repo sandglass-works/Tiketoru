@@ -68,9 +68,7 @@ describe("一般の規則", () => {
 });
 
 describe("手元の語の一覧", () => {
-  const rules = parseLocalList(
-    ["# 見出し", "", "Secret-Word", "re:\\bfoo(bar)?\\b", "名前の語"].join("\n"),
-  );
+  const rules = parseLocalList(["# 見出し", "", "Secret-Word", "re:\\bfoo(bar)?\\b", "名前の語"].join("\n"));
 
   it("語は大文字小文字を区別せず部分一致、re: は正規表現", () => {
     expect(rules).toHaveLength(3);

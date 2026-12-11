@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ESLint, Linter } from "eslint";
+import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
 import { MAX_LINES_LEDGER } from "./max-lines-ledger.ts";
+import { repoEslint, untypedEslint } from "./testing.ts";
 import { ceilingFor, judge, MAX_LINES, maxLinesRule } from "./max-lines.ts";
 
 describe("行数の判定", () => {
@@ -69,9 +70,8 @@ describe("eslint のルールとして", () => {
 });
 
 describe("eslint.config.ts の範囲", () => {
-  const eslint = new ESLint({ cwd: REPO_ROOT, flags: ["unstable_native_nodejs_ts_config"] });
   const hasRule = async (rel: string) =>
-    "tiketoru/max-lines" in (((await eslint.calculateConfigForFile(rel)) as { rules?: object }).rules ?? {});
+    "tiketoru/max-lines" in (((await repoEslint().calculateConfigForFile(rel)) as { rules?: object }).rules ?? {});
 
   it("アプリ・スクリプト・フックに掛かり、テストには掛からない", async () => {
     expect(await hasRule("src/worker/index.ts")).toBe(true);
@@ -83,7 +83,7 @@ describe("eslint.config.ts の範囲", () => {
 
   it("上限を超えたファイルを実際に落とす", async () => {
     const code = Array.from({ length: MAX_LINES + 1 }, (_, i) => `export const v${i} = ${i};`).join("\n");
-    const [result] = await eslint.lintText(code, { filePath: join(REPO_ROOT, "src/lib/too-long.ts") });
+    const [result] = await untypedEslint().lintText(code, { filePath: join(REPO_ROOT, "src/lib/too-long.ts") });
     expect(result?.messages.map((m) => m.ruleId)).toEqual(["tiketoru/max-lines"]);
   });
 });

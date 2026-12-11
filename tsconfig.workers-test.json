@@ -1,0 +1,10 @@
+{
+  // Workers の実行環境の上で走るテスト（`*.workers.test.ts`）。Worker 側と同じ型（Workers の実行環境・束縛）に vitest を足す。
+  // 層の決まりは vitest.config.ts。
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["src/**/*.workers.test.ts", "cloudflare.config.ts", ".cloudflare/types"],
+  "exclude": []
+}

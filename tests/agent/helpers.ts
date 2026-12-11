@@ -1,9 +1,9 @@
 /** tests/agent の共通部品。子プロセスの env と打ち切りは tests/lib/child-env.ts を通す。 */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHILD_TIMEOUT_MS, childEnv } from "../lib/child-env.ts";
-import { REPO_ROOT } from "../lib/sources.ts";
+import { REPO_ROOT, sourceFiles } from "../lib/sources.ts";
 
 export const ROOT = REPO_ROOT.replace(/\/$/, "");
 export const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
@@ -18,8 +18,8 @@ function nonEmpty(what: string, list: string[]): string[] {
 export const skillNames = () =>
   nonEmpty(
     "skill",
-    readdirSync(join(ROOT, ".claude", "skills"))
-      .filter((d) => existsSync(join(ROOT, ".claude", "skills", d, "SKILL.md")))
+    sourceFiles({ roots: [".claude/skills"] })
+      .flatMap((rel) => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(rel)?.[1] ?? [])
       .sort(),
   );
 
@@ -27,8 +27,9 @@ export const skillNames = () =>
 export const ruleFiles = () =>
   nonEmpty(
     "規約",
-    readdirSync(join(ROOT, ".claude", "rules"))
-      .filter((f) => f.endsWith(".md"))
+    sourceFiles({ roots: [".claude/rules"], ext: ["md"] })
+      .map((rel) => rel.slice(".claude/rules/".length))
+      .filter((f) => !f.includes("/"))
       .sort(),
   );
 

@@ -148,13 +148,14 @@ vite.config.ts
 
 ### 型検査の分け方
 
-動く場所ごとに型の世界が違うので、tsconfig を3つに分け、厳格な設定は `tsconfig.base.json` から継ぐ。
+動く場所ごとに型の世界が違うので、tsconfig を4つに分け、厳格な設定は `tsconfig.base.json` から継ぐ。
 
 | tsconfig | 対象 | 型の世界 |
 | --- | --- | --- |
 | `tsconfig.json` | 道具・テスト・設定ファイル | Node |
 | `tsconfig.worker.json` | `src/` の画面以外と `cloudflare.config.ts` | Workers（`cf workers types` が `cloudflare.config.ts` から `.cloudflare/types` を生成する） |
 | `tsconfig.web.json` | `src/web`・`src/domain`・`src/lib` | ブラウザ（DOM） |
+| `tsconfig.workers-test.json` | Workers の上で走るテスト（`*.workers.test.ts`） | Workers に vitest を足したもの |
 
 `src/domain` と `src/lib` は Worker 側と画面の両方で型検査されるので、どちらかの実行環境にしか無いものを使うと落ちる。
 
@@ -177,4 +178,4 @@ vite.config.ts
 
 | やらないこと | 理由 | 考え直す条件 |
 | --- | --- | --- |
-| `cf init` の雛形が入れる Vite+（`vp` の check・format・test） | テストは Vitest、lint は eslint の自前ルールで既に回っていて、道具を二重に持つことになる | lint と整形の選定（品質ゲートの issue）で、Vite+ に寄せる方が設定が減ると分かったとき |
+| `cf init` の雛形が入れる Vite+（`vp` の check・format・test） | テストは Vitest、lint は自前のルールを持つ eslint、整形は prettier で回っていて、道具を二重に持つことになる（品質ゲートの issue #8 で見直して、採らないと決めた） | eslint の自前のルールと型情報つきのルールを同じ形で持てると分かったとき |

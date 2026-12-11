@@ -21,7 +21,10 @@ export const publicTextCheck: Check = ({ tool, commands, cwd }) => {
   const pieces = commands.flatMap((c) => outgoingPieces(c, c.cwd ?? cwd, stdinTexts));
   if (pieces.length === 0) return undefined;
   const seen = new Set(pieces.map((p) => p.text));
-  const all = [...pieces, ...stdinTexts.filter((t) => !seen.has(t)).map((text) => ({ source: "ヒアドキュメント", text }))];
+  const all = [
+    ...pieces,
+    ...stdinTexts.filter((t) => !seen.has(t)).map((text) => ({ source: "ヒアドキュメント", text })),
+  ];
   const { rules } = loadRules(cwd);
   const findings: Finding[] = all.flatMap((p) => scanText(p.source, p.text, rules));
   if (findings.length === 0) return undefined;

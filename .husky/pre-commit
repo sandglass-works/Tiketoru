@@ -1,3 +1,5 @@
 # コミットに入る追加行・ファイル名・作者に、public に出してはいけない文字列が無いか（docs/public-repo.md）。
+# 続けて、入れるファイルだけを eslint の自動修正と prettier で整える（lint-staged。設定は package.json）。検査の本体は push の前の品質ゲート。
 . "$(dirname "$0")/lib.sh"
 public_guard staged
+lint-staged
