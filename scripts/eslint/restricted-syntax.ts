@@ -1,6 +1,11 @@
 /**
- * `no-restricted-syntax` で落とす書き方。eslint.config.ts が範囲ごとに読み、restricted-syntax.test.ts が
- * 見本で「全形を拾い、許す形は通す」ことを確かめる。1ファイルで決まる判定なので、走査テストではなく lint に置く。
+ * 1ファイルで決まる書き方の禁止の台帳。走査テストではなく lint に置く（分担は docs/testing.md）。
+ *
+ * 組み込みの `no-restricted-syntax` を項目ごとに別名（`scan/<名前>`）で登録する。同じルール名の設定は後に書いた方が
+ * 前を上書きして足し合わさないので、1つの名前に全部を載せると、範囲ごとに使う組を並べ直すことになり、項目ごとの例外も持てない。
+ *
+ * restricted-syntax.test.ts が、見本で「全形を拾い、許す形は通す」ことと、`ignores` に名指ししたファイルに
+ * その項目が実際に当たる（例外が要る）ことを確かめる。
  */
 
 export interface RestrictedSyntax {
@@ -41,3 +46,31 @@ export const SCRIPT_ARGS = each("スクリプトの引数は cliArgs() / parseCl
   "BinaryExpression[operator=/^[!=]==?$/][right.value=/^--?[a-z]/]",
   "SwitchCase[test.value=/^--?[a-z]/]",
 ]);
+
+/** 台帳の1項目。`files`・`ignores` は eslint の glob。 */
+export interface RestrictedItem {
+  /** `scan/<名前>` のルール名になる。 */
+  readonly name: string;
+  readonly files: readonly string[];
+  /** 例外。ファイルを名指しするときは、その項目が実際に当たるものだけ（テストが確かめる）。 */
+  readonly ignores?: readonly string[];
+  readonly selectors: readonly RestrictedSyntax[];
+}
+
+const TESTS = ["**/*.test.ts", "**/*.test.tsx"];
+
+export const RESTRICTED: readonly RestrictedItem[] = [
+  {
+    name: "allowed-values",
+    files: ["**/*.{ts,tsx,mts}"],
+    // 寄せ先そのものの中だけは、禁じた形で書く。
+    ignores: ["src/lib/collections.ts"],
+    selectors: ALLOWED_VALUES,
+  },
+  {
+    name: "script-args",
+    files: ["scripts/**/*.ts"],
+    ignores: TESTS,
+    selectors: SCRIPT_ARGS,
+  },
+];

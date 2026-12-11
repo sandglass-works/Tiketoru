@@ -9,5 +9,13 @@
     "types": ["node"]
   },
   "include": ["scripts", "tests", ".claude/hooks", "*.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
-  "exclude": ["node_modules", ".claude/worktrees", "scratch", "personal-memos", "dist", "cloudflare.config.ts"]
+  "exclude": [
+    "node_modules",
+    ".claude/worktrees",
+    "scratch",
+    "personal-memos",
+    "dist",
+    "cloudflare.config.ts",
+    "src/**/*.workers.test.ts"
+  ]
 }

@@ -16,7 +16,11 @@ export const SETTINGS_DOC = new URL("../../docs/github-settings.md", import.meta
 /** `gh api <path>` の JSON。`allowMissing` なら 404 を null にする（無効の設定を 404 で返す API がある）。 */
 function ghApi(path: string, options: { allowMissing?: boolean } = {}): Json {
   try {
-    const out = execFileSync("gh", ["api", path], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 });
+    const out = execFileSync("gh", ["api", path], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+    });
     return out.trim() === "" ? {} : (JSON.parse(out) as Json);
   } catch (error) {
     const stderr = String((error as { stderr?: unknown }).stderr ?? "");

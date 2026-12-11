@@ -7,4 +7,5 @@
 | [design/README.md](design/README.md) | 構成・データモデル・状態遷移・待合室・API・負荷試験の設計を知りたいとき。実装の前に、触る部分の資料を読む |
 | [public-repo.md](public-repo.md) | issue・PR・コミットに何を書いてよいか迷ったとき。見張りが止めたとき。漏れたとき |
 | [github-settings.md](github-settings.md) | ruleset・マージ方式・merge queue・セキュリティなど GitHub 側の設定を変えるとき・確かめるとき（`pnpm github:check`）。CI の範囲の理由は `.github/workflows/ci.yml` の冒頭 |
+| [testing.md](testing.md) | テストをどの層（拡張子）に書くか、規約を eslint と走査テストのどちらで持つか迷ったとき。品質ゲートが落ちたとき・工程を足すとき |
 | [agents.md](agents.md) | エージェントのフック・権限・skill・Codex への写しを足す・直すとき。フックに止められて理由を知りたいとき |

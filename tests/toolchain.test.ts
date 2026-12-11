@@ -49,7 +49,8 @@ export function toolchainMismatches({ nvmrc, packageJson, files }: ToolchainInpu
   for (const { rel, text } of files) {
     const name = rel.split("/").at(-1) ?? rel;
     if (FOREIGN_LOCKFILES.has(name)) out.push(`${rel}（pnpm 以外の lockfile）`);
-    if (name === ".node-version" || name === ".tool-versions") out.push(`${rel}（Node の版を .nvmrc の外で決めている）`);
+    if (name === ".node-version" || name === ".tool-versions")
+      out.push(`${rel}（Node の版を .nvmrc の外で決めている）`);
     if (/(^|\/)Dockerfile[^/]*$/.test(rel)) {
       for (const [, tag] of text.matchAll(/^FROM\s+node:(\S+)/gim)) {
         if (!tag?.startsWith(`${major}`) || /^\d/.test(tag.slice(major.length))) {
@@ -105,6 +106,8 @@ describe("ランタイムの版とパッケージマネージャ", () => {
       packageJson: JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as PackageJson,
       files,
     };
-    expect(toolchainMismatches(input), "版の正は .nvmrc。engines・devEngines・CI・Dockerfile をそれに合わせる").toEqual([]);
+    expect(toolchainMismatches(input), "版の正は .nvmrc。engines・devEngines・CI・Dockerfile をそれに合わせる").toEqual(
+      [],
+    );
   });
 });

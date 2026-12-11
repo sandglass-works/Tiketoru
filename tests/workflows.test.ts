@@ -53,7 +53,8 @@ function stepViolations(where: string, step: Rec): string[] {
   const uses = step["uses"];
   if (typeof uses === "string") {
     if (!PINNED_USES.test(uses)) out.push(`${where}: ${uses} を commit SHA で固定していない`);
-    if (/^actions\/setup-node@/.test(uses)) out.push(`${where}: setup-node で Node を入れている（devEngines.runtime から入れる）`);
+    if (/^actions\/setup-node@/.test(uses))
+      out.push(`${where}: setup-node で Node を入れている（devEngines.runtime から入れる）`);
     const inputs = isRec(step["with"]) ? Object.keys(step["with"]) : [];
     for (const key of inputs) {
       if (/-version(-file)?$/.test(key) || (key === "version" && /setup/.test(uses))) {
@@ -84,7 +85,9 @@ function gateViolations(rel: string, jobs: Rec): string[] {
   }
   const checksResults = recs(gate["steps"]).some((s) => {
     const env = isRec(s["env"]) ? Object.values(s["env"]).map(String) : [];
-    return env.some((v) => v.includes("needs.*.result")) && typeof s["run"] === "string" && s["run"].includes("success");
+    return (
+      env.some((v) => v.includes("needs.*.result")) && typeof s["run"] === "string" && s["run"].includes("success")
+    );
   });
   if (!checksResults) out.push(`${rel}: ${GATE_JOB} が needs.*.result を env で受けて success と比べていない`);
   return out;
@@ -107,7 +110,9 @@ function workflowFileViolations(rel: string, doc: Rec): string[] {
     }
   }
   if (events.has("merge_group") && !String(concurrency?.["group"] ?? "").includes("github.ref")) {
-    out.push(`${rel}: concurrency の group に github.ref が無い（merge_group では PR 番号が空で、全部のキューが1群になる）`);
+    out.push(
+      `${rel}: concurrency の group に github.ref が無い（merge_group では PR 番号が空で、全部のキューが1群になる）`,
+    );
   }
 
   const jobs = isRec(doc["jobs"]) ? doc["jobs"] : {};
@@ -292,7 +297,9 @@ describe("CI（.github/workflows/ci.yml）", () => {
   });
 
   it("必須チェックと merge queue が docs/github-settings.md の記録と合う", () => {
-    const recorded = new Map(readExpectations(readFileSync(join(REPO_ROOT, "docs/github-settings.md"), "utf8")).map((e) => [e.key, e.value]));
+    const recorded = new Map(
+      readExpectations(readFileSync(join(REPO_ROOT, "docs/github-settings.md"), "utf8")).map((e) => [e.key, e.value]),
+    );
     expect(recorded.get("rulesets.main.rules.required_status_checks.required_status_checks")).toEqual([
       expect.objectContaining({ context: GATE_JOB }),
     ]);

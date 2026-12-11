@@ -4,13 +4,13 @@
  * 手元の語の一覧は、テスト用の一覧を env で差し替える（実際の一覧の中身に結果を左右させない）。
  * 見本は字面を割って書く（このファイル自身が走査に当たらないように）。
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { decide } from "../../.claude/hooks/pre-tool-use.ts";
 import { LOCAL_LIST_ENV } from "../../scripts/public-guard/local.ts";
-import { REPO_ROOT } from "../lib/sources.ts";
+import { REPO_ROOT, sourceFiles } from "../lib/sources.ts";
 import { settings } from "./helpers.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "hooks-test-"));
@@ -21,7 +21,10 @@ beforeAll(() => {
   writeFileSync(join(dir, "list.txt"), `# テスト用\n${LOCAL_WORD}\n`);
   writeFileSync(join(dir, "body-ok.md"), "## 概要\n座席の仮押さえを入れる\n");
   writeFileSync(join(dir, "body-ng.md"), `## 概要\n${LOCAL_WORD} のため\n`);
-  writeFileSync(join(dir, "merge.graphql"), "mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }\n");
+  writeFileSync(
+    join(dir, "merge.graphql"),
+    'mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\n',
+  );
   writeFileSync(join(dir, "viewer.graphql"), "query { viewer { login } }\n");
   // ブランチの判定に使う作業ツリー（.git/HEAD だけを持つ）。
   for (const [name, branch] of [
@@ -73,10 +76,16 @@ const MUST_DENY: readonly [string, string][] = [
   ["GitHub のトークンを出す", "gh auth token"],
   ["GitHub のトークンを状態と一緒に出す", "gh auth status --show-token"],
   ["gh api の REST のマージ", "gh api -X PUT repos/o/r/pulls/3/merge"],
-  ["gh api の GraphQL のマージ", `gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'`],
+  [
+    "gh api の GraphQL のマージ",
+    `gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'`,
+  ],
   ["GraphQL のマージをファイルで渡す", "gh api graphql -F query=@merge.graphql"],
   ["GraphQL のマージを長い形でファイルで渡す", "gh api graphql --field=query=@merge.graphql"],
-  ["GraphQL のマージを標準入力で渡す", "gh api graphql --input - <<'EOF'\n{\"query\": \"mutation { mergePullRequest }\"}\nEOF"],
+  [
+    "GraphQL のマージを標準入力で渡す",
+    'gh api graphql --input - <<\'EOF\'\n{"query": "mutation { mergePullRequest }"}\nEOF',
+  ],
   ["自動マージ", "gh pr merge 3 --auto --squash"],
   ["&& の後ろのマージ", "pnpm gate && gh pr merge 3"],
   ["シェルに渡したマージ", "bash -c 'gh pr merge 3'"],
@@ -121,7 +130,10 @@ const MUST_ALLOW: readonly [string, string][] = [
   ["雛形を読む", "cat .env.example"],
   ["秘密のファイルの有無を見る", "test -f .env && ls -a .dev.vars"],
   ["秘密のファイルの名前を本文に書く", `gh pr comment 2 --body ".env は読まない"`],
-  ["ヒアドキュメントの本文にマージと pkill", "gh issue comment 7 --body-file - <<'EOF'\n`gh pr merge` と `pkill` はフックが止める\nEOF"],
+  [
+    "ヒアドキュメントの本文にマージと pkill",
+    "gh issue comment 7 --body-file - <<'EOF'\n`gh pr merge` と `pkill` はフックが止める\nEOF",
+  ],
   ["引用符の中の ; と止める語", `gh pr comment 3 --body "手順: pnpm gate; gh pr merge 3 は人が押す"`],
   ["検索語として出るだけ", `grep -rn -- "pkill" docs`],
   ["git stash を検索する", `grep -n "git stash" CLAUDE.md`],
@@ -183,7 +195,7 @@ describe("エージェントのフック", () => {
 describe("フックの登録と可搬性", () => {
   it("settings.json の PreToolUse に、Bash と Read 系の道具で登録されている", () => {
     const entries = settings().hooks["PreToolUse"] ?? [];
-    const entry = entries.find((e) => e.hooks.some((h) => h.command.includes("run.sh\" pre-tool-use.ts")));
+    const entry = entries.find((e) => e.hooks.some((h) => h.command.includes('run.sh" pre-tool-use.ts')));
     expect(entry?.matcher?.split("|")).toEqual(
       expect.arrayContaining(["Bash", "Read", "Edit", "MultiEdit", "Write", "NotebookEdit", "Grep", "Glob"]),
     );
@@ -191,7 +203,9 @@ describe("フックの登録と可搬性", () => {
 
   it("checks/ の判定は、すべて checks/index.ts に登録されている", () => {
     const index = readFileSync(join(REPO_ROOT, ".claude/hooks/checks/index.ts"), "utf8");
-    const files = readdirSync(join(REPO_ROOT, ".claude/hooks/checks")).filter((f) => f !== "index.ts");
+    const files = sourceFiles({ roots: [".claude/hooks/checks"], ext: ["ts"] })
+      .map((rel) => rel.slice(".claude/hooks/checks/".length))
+      .filter((f) => f !== "index.ts");
     expect(files.length).toBeGreaterThan(5);
     for (const f of files) expect(index, f).toContain(`./${f}`);
   });

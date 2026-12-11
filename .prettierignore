@@ -1,0 +1,6 @@
+# prettier は .gitignore も読む（gitignore した作業の置き場は書かなくてよい。tests/quality-gate-ignores.test.ts が見る）。
+# 生成物と、整形するとツールの読み方が変わるもの。
+pnpm-lock.yaml
+# Markdown は整形しない。prettier は表の列を空白で揃えるので、セル1つの書き換えで表全体が差分になり、
+# 指示書と docs をエージェントが読むときの字数も増える。
+*.md

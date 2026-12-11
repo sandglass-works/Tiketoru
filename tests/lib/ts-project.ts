@@ -9,18 +9,30 @@ import path from "node:path";
 import ts from "typescript";
 import { REPO_ROOT } from "./sources.ts";
 
-/** 型検査に使う tsconfig。道具・Worker 側・画面の3つで、リポジトリのソースを全部覆う。 */
-export const TSCONFIGS = ["tsconfig.json", "tsconfig.worker.json", "tsconfig.web.json"] as const;
+/**
+ * 型検査に使う tsconfig。道具・Worker 側・画面・Workers の上のテストの4つで、リポジトリのソースを全部覆う。
+ * 全部が `pnpm typecheck` で回り、ソースが1つ残らずどれかに入ることは tests/typecheck-coverage.test.ts が見る。
+ */
+export const TSCONFIGS = [
+  "tsconfig.json",
+  "tsconfig.worker.json",
+  "tsconfig.web.json",
+  "tsconfig.workers-test.json",
+] as const;
 
 /** tsconfig を解決した結果（対象ファイル・コンパイラオプション）。 */
 export function parseTsconfig(name: string): ts.ParsedCommandLine {
   const file = path.join(REPO_ROOT, name);
-  const parsed = ts.getParsedCommandLineOfConfigFile(file, {}, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (d) => {
-      throw new Error(`${name} を読めない: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    file,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (d) => {
+        throw new Error(`${name} を読めない: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+      },
     },
-  });
+  );
   if (parsed === undefined) throw new Error(`${name} を読めない`);
   return parsed;
 }
@@ -60,10 +72,17 @@ export function importSpecifiers(file: string, text: string): { specifier: strin
       const clause = node.importClause;
       const named = clause?.namedBindings;
       const allNamedTypeOnly =
-        named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly);
+        named !== undefined &&
+        ts.isNamedImports(named) &&
+        named.elements.length > 0 &&
+        named.elements.every((e) => e.isTypeOnly);
       const typeOnly = clause !== undefined && (clause.isTypeOnly || (clause.name === undefined && allNamedTypeOnly));
       found.push({ specifier: node.moduleSpecifier.text, pos: node.getStart(), typeOnly });
-    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
       found.push({ specifier: node.moduleSpecifier.text, pos: node.getStart(), typeOnly: node.isTypeOnly });
     } else if (ts.isCallExpression(node)) {
       const [arg] = node.arguments;
@@ -72,7 +91,11 @@ export function importSpecifiers(file: string, text: string): { specifier: strin
       if ((isImport || isRequire) && arg !== undefined && ts.isStringLiteral(arg)) {
         found.push({ specifier: arg.text, pos: node.getStart(), typeOnly: false });
       }
-    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
       found.push({ specifier: node.argument.literal.text, pos: node.getStart(), typeOnly: true });
     }
     ts.forEachChild(node, visit);
@@ -82,7 +105,7 @@ export function importSpecifiers(file: string, text: string): { specifier: strin
 }
 
 /**
- * 3つの tsconfig の対象のソースごとに、リポジトリの中へ向かう import を返す（依存パッケージへのものは落とす）。
+ * tsconfig の対象のソースごとに、リポジトリの中へ向かう import を返す（依存パッケージへのものは落とす）。
  * 1つのファイルが複数の tsconfig に入るときは、先に並べた tsconfig の解決で見る。
  */
 export function repoImports(): FileImports[] {

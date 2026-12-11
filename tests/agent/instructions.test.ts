@@ -1,11 +1,11 @@
 /**
  * 指示の置き場（CLAUDE.md・.claude/rules・skills・docs）の形と、互いの参照が切れていないこと。
  */
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseRule } from "../../.claude/hooks/lib/rules.ts";
-import { trackedTextFiles } from "../lib/sources.ts";
+import { sourceFiles, trackedTextFiles } from "../lib/sources.ts";
 import { frontmatter, read, ROOT, ruleFiles, skillNames } from "./helpers.ts";
 
 const skills = skillNames();
@@ -65,7 +65,9 @@ describe("規約（.claude/rules）", () => {
 describe("docs と指示書が指す先", () => {
   it("docs/*.md は、すべて docs/README.md の索引にある", () => {
     const index = read("docs/README.md");
-    const docs = readdirSync(join(ROOT, "docs")).filter((f) => f.endsWith(".md") && f !== "README.md");
+    const docs = sourceFiles({ roots: ["docs"], ext: ["md"] })
+      .map((rel) => rel.slice("docs/".length))
+      .filter((f) => !f.includes("/") && f !== "README.md");
     expect(docs.length).toBeGreaterThan(0);
     for (const f of docs) expect(index, f).toContain(`(${f})`);
   });
