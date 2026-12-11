@@ -21,7 +21,7 @@
 
 ### 実ブラウザ
 
-最初に `pnpm browser:install` で headless Chromium を用意する。画面だけなら `pnpm test --project browser` で回せる。日本語ロケール・UTC・アプリと共通の CSS（`src/web/app.css`）で描画し、テストの前にマウスポインタを画面外へ戻す。Vite の事前バンドルはプロセスごとの置き場に毎回作り、終了時に消す。
+最初に `pnpm browser:install` で headless Chromium を用意する。画面だけなら `pnpm test --project browser` で回せる。1280×800・日本語ロケール・UTC・アプリと共通の CSS（`src/web/app.css`）で描画し、テストの前にマウスポインタを画面外へ戻す。Vite の事前バンドルはプロセスごとの置き場に毎回作り、終了時に消す。
 
 画面の JSX には `pnpm lint` で Oxlint の `jsx-a11y` を掛ける。画像の代替テキスト、リンクの内容、クリックに対応するキー操作、ラベルと入力欄の関連付けを検査する。ルールは `.oxlintrc.json` に置く。
 
@@ -79,7 +79,7 @@
 | A | typecheck → lint → build | typecheck が生成する型（`.cloudflare/types`）を lint と build が読む |
 | B | browser:install → test | Chromium を用意してから画面を描画する。CI では実 DB のテストも回す |
 | C | format:check → duplicates → unused | 軽い検査を同じレーンで回す |
-| D | test:shell | — |
+| D | browser:install → test:shell | ブラウザの通信制限も実プロセスで確かめる。Chromium の準備を B と共有し、テストは並行で回す |
 
 - 最初に Node のメジャー版（`.nvmrc`）を確かめ、git のフックが入れる `GIT_DIR` などを外す。
 - 先に落ちた工程で打ち切らず、落ちた工程のログだけをまとめて出す。工程を回す `step` は `scripts/lib/gate-step.sh` に置き、中の変数を全部 `local` にする（呼ぶ側の `rc` を書き換えると、前の工程の失敗が消えて「通過」になる）。

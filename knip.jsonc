@@ -10,5 +10,7 @@
     "cloudflare.config.ts",
     "src/worker/index.ts",
     ".claude/hooks/pre-tool-use.ts",
+    ".claude/hooks/browser-stop.ts",
+    "scripts/browser/cli.ts",
   ],
 }

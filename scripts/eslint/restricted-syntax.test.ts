@@ -85,6 +85,15 @@ describe("eslint.config.ts の範囲", () => {
     expect(await ruleIds("scripts/sample.test.ts", ARGV)).toEqual([]);
   });
 
+  it("個別にブラウザを開くときも共通の言語設定を渡す", async () => {
+    const rel = "scripts/example.ts";
+    expect(await ruleIds(rel, "chromium.launch({ headless: true });")).toEqual(["scan/browser-language"]);
+    expect(await ruleIds(rel, "browser.newContext({});")).toEqual(["scan/browser-language"]);
+    expect(
+      await ruleIds(rel, "chromium.launch(launchLanguage()); browser.newContext(contextLanguage('UTC'));"),
+    ).toEqual([]);
+  });
+
   it("as で広げた includes はどこでも落ち、isAllowed の中だけは通す", async () => {
     for (const rel of ["src/domain/sample.ts", "src/web/sample.tsx", "scripts/sample.ts", "tests/sample.test.ts"]) {
       expect(await ruleIds(rel, AS_INCLUDES), rel).toEqual(["scan/allowed-values"]);

@@ -38,7 +38,9 @@
     "wt:rm": "node scripts/worktree/cli.ts rm",
     "wt:prune": "node scripts/worktree/cli.ts prune",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node scripts/db/migrate-local.ts"
+    "db:migrate": "node scripts/db/migrate-local.ts",
+    "mcp:setup": "node scripts/browser/cli.ts setup",
+    "mcp:reap": "node scripts/browser/cli.ts reap"
   },
   "lint-staged": {
     "*.{ts,tsx,mts}": [

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { playwright } from "@vitest/browser-playwright";
 import react from "@vitejs/plugin-react";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { launchLanguage, contextLanguage, viewport } from "./scripts/browser/config.ts";
 import { defineConfig } from "vitest/config";
 
 /** 各層の拡張子。tests/test-layers.test.ts がここを読み、どのテストファイルもちょうど1つの層に入ることを確かめる。 */
@@ -66,8 +67,12 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ contextOptions: { locale: "ja-JP", timezoneId: "UTC" } }),
-            instances: [{ browser: "chromium", name: "browser" }],
+            screenshotFailures: false,
+            provider: playwright({
+              launchOptions: launchLanguage(),
+              contextOptions: contextLanguage("UTC"),
+            }),
+            instances: [{ browser: "chromium", name: "browser", viewport }],
             screenshotDirectory: join(import.meta.dirname, "screenshots"),
           },
         },

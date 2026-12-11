@@ -11,6 +11,7 @@
  * 判定は**渡されたパスのリポジトリ**で行う（スクリプトの置き場ではなく）。置き場で決めると、worktree の中から
  * 「メインのつもりで自分の頂点」を渡したとき、登録済みの worktree として自分を消す。
  */
+import { reapBrowsers, closeWorktreeMcp } from "../browser/processes.ts";
 import { existsSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import {
@@ -105,6 +106,8 @@ export function removeWorktree(target: string, cwd: string): boolean {
   if (path === main || topOf(path) !== path)
     throw new WorktreeError(`${path} はメインの作業場所か worktree の頂点ではない`);
 
+  closeWorktreeMcp(path);
+  reapBrowsers(path, false);
   const stopped = stopDevServer(path);
   if (stopped.length > 0) {
     log(`dev サーバーを止めた（PID: ${stopped.join(" ")}）`);

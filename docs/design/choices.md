@@ -37,6 +37,7 @@
 | 画面 | React・TanStack Router・TanStack Query | 本人ごとに動く画面で SSR の利点が小さい。パスと検索の引数を型で検査し、問い合わせの間隔と再試行を宣言的に書く（[tech-stack.md](tech-stack.md) の2） | #3 |
 | 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない | #3・#5 |
 | テスト | Vitest・`@cloudflare/vitest-plugin`・Vitest のブラウザモード（Playwright） | 層ごとに同じ道具で回せる。Durable Objects・Queues を手元で再現できる | #3・#8・#17 |
+| 開発中の画面確認 | 固定済みの Playwright に同梱の MCP。ブラウザの所有は作業場所ごとのプロファイルで確認 | 自動テストと同じ Chromium を使い、並行する worktree ごとに起動と終了を分ける | #25 |
 | 負荷試験 | k6 | 到着の速さで負荷を掛ける実行方式（arrival-rate）で「毎秒何人来るか」を再現できる（[load-test-plan.md](load-test-plan.md)） | #3 |
 | lint・整形 | eslint（自前のルール）・oxlint（画面）・prettier | 自前のルールを eslint の形で持てる。Vite+（`vp`）は道具が二重になるので採らない（[architecture.md](architecture.md) の「やらないと決めたこと」） | #5・#8・#17 |
 | git のフック | husky・lint-staged | フックをリポジトリで持ち、全員に同じものを入れる | #1・#8 |

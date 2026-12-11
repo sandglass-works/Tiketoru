@@ -104,7 +104,11 @@ async function respond(input: HookInput): Promise<string | undefined> {
   }
   let context: string | undefined;
   try {
-    context = await rulesContext(ctx, input.session_id);
+    const rules = await rulesContext(ctx, input.session_id);
+    const checklist = ctx.commands
+      ? (await import("./verify-before-pr.ts")).prChecklist(ctx.commands, input.session_id)
+      : undefined;
+    context = [rules, checklist].filter(Boolean).join("\n\n") || undefined;
   } catch {
     return undefined;
   }
