@@ -1,16 +1,35 @@
 name: CI
 
-# main を向く PR で品質ゲートを回す。必須チェックは `quality-gate` の1本だけにする。
-# 工程を足すときはジョブを増やさず `pnpm gate` の中に足す（必須チェックの登録を張り替えずに済むように）。
-# public リポジトリなので標準のランナーは無料。draft の PR でも回す。
+# main を向く PR と、merge queue に入った PR で品質ゲートを回す。作業ブランチはすべて main へ直接 PR する（GitHub Flow）。
+# GitHub 側の設定（必須チェック・merge queue）は docs/github-settings.md。ここの決まりは tests/workflows.test.ts が落とす。
+#
+# 【重要】main への push（マージ後）では回さない。`push:` を足さないこと。
+#   main へは merge queue を通してだけ入る。キューは「最新の main ＋ 前に並んだ PR ＋ この PR」の木で `merge_group` を起こし、
+#   通った木をそのまま main へ進めるので、CI で確かめた木とマージ後の main は同じになる。
+#
+# 【重要】`merge_group:` を外さないこと。外すとキューの必須チェックが来ず、キューに入れた PR が止まる。
+#   `merge_group` では `github.event.pull_request` と `github.head_ref` が空になる。PR を前提にした式は PR のときだけ使う。
+#
+# 【重要】draft の PR では回さない（ジョブを skipped にする）。レビュー可能に切り替えたとき（ready_for_review）に回す。
+#   skipped の必須チェックは成功として扱われるが、draft はマージもキューへの追加もできないので素通りにはならない。
+#   `edited` は PR の題と本文の検査をやり直すため（base を付け替えたときにも来る）。
+#
+# 【重要】必須チェックは `quality-gate` の1本だけ。工程を足すときはジョブを増やさず `pnpm gate` の中に足す。
+#   ジョブ名を必須チェックへ並べると、足すたびに GitHub 側の登録を張り替えることになり、忘れたときに「必須が外れて素通り」へ静かに変わる。
+#   割る目安: このジョブが10分を超えたら（2026-12 の実測は23〜37秒）、その時点の実測で割り直し、まとめ役 `quality-gate` を
+#   `needs` に全ジョブ・`if: always()`・全結果が success と等しいかで組む。
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  merge_group:
+    types: [checks_requested]
 
+# 同じ PR の古い実行を止める。merge_group では PR 番号が空なので、キューの木ごとに違う github.ref でまとめる
+# （空のままだと全部のキューの木が1群になり、互いに打ち消す）。
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -19,11 +38,16 @@ permissions:
 jobs:
   quality-gate:
     name: quality-gate
+    # draft の PR だけ飛ばす。merge_group では pull_request が空なので通る。
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    # 既定は360分。ハングがそのまま続かないよう打ち切る。
     timeout-minutes: 20
     steps:
       # PR の題・本文・ブランチ名は式のまま run: へ埋め込まず env 経由で渡す（中のメタ文字がコマンドとして解釈されないように）。
+      # キューの木（gh-readonly-queue/…）には作業ブランチ名が無い。PR の時点で通ったものだけがキューに入る。
       - name: 作業ブランチ名に issue 番号があること
+        if: github.event_name == 'pull_request'
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
@@ -41,7 +65,9 @@ jobs:
       - uses: ./.github/actions/setup
 
       # CI には手元の語の一覧が無いので、一般の規則（鍵・手元のパス・メールアドレス）だけで見る（docs/public-repo.md）。
+      # Dependabot の本文は上流の公開済みの変更履歴（作者のメールアドレスを含みうる）なので見ない。
       - name: PR の題と本文に公開してはいけないものが無いこと
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
