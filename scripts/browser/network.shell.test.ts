@@ -38,23 +38,36 @@ it("Chromium は別ポートへ直接・リンク・HTTP 転送のどれでも�
         env: { ...process.env, ...languageEnv },
       });
       try {
-        const page = await context.newPage();
-        await page.goto(dev.origin);
-        expect(await page.title()).toBe("dev");
+        // 拒否後は Chromium のエラーページが遅れて開くため、次の経路は別のタブで確かめる。
+        const directPage = await context.newPage();
+        await directPage.goto(dev.origin);
+        expect(await directPage.title()).toBe("dev");
         expect(
-          await page.evaluate(
+          await directPage.evaluate(
             "[navigator.language, Intl.DateTimeFormat().resolvedOptions().timeZone, innerWidth, innerHeight]",
           ),
         ).toEqual(["ja-JP", "Asia/Tokyo", 1280, 800]);
-        await expect(page.goto(other.origin)).rejects.toThrow();
-        await page.goto(dev.origin);
-        const failed = page.waitForEvent("requestfailed", (r) => r.url() === other.origin + "/");
-        await page.getByText("link").click();
-        await failed;
-        await expect(page.goto(dev.origin + "/redirect")).rejects.toThrow();
+        await expect(directPage.goto(other.origin)).rejects.toThrow();
+
+        const linkPage = await context.newPage();
+        await linkPage.goto(dev.origin);
+        await Promise.all([
+          linkPage.waitForEvent("requestfailed", (r) => r.isNavigationRequest() && r.url() === other.origin + "/"),
+          linkPage.getByRole("link", { name: "link" }).click(),
+        ]);
+
+        const redirectPage = await context.newPage();
+        const redirectUrl = dev.origin + "/redirect";
+        const [redirect] = await Promise.all([
+          redirectPage.waitForResponse(redirectUrl),
+          expect(redirectPage.goto(redirectUrl)).rejects.toThrow(),
+        ]);
+        expect(redirect.status()).toBe(302);
+
+        const devPage = await context.newPage();
+        await devPage.goto(dev.origin);
+        expect(await devPage.title()).toBe("dev");
         expect(hits).toBe(0);
-        await page.goto(dev.origin);
-        expect(await page.title()).toBe("dev");
       } finally {
         await context.close();
       }
