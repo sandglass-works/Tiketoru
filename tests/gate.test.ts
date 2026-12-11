@@ -7,7 +7,7 @@ import { parse } from "yaml";
 import { sourceTexts } from "./lib/sources.ts";
 
 /** ゲートが回す工程（package.json の script 名）。CI の必須チェックはこれを回す `pnpm gate` の1本。 */
-export const GATE_STEPS = ["types", "typecheck", "lint", "build", "test", "format:check", "test:shell"] as const;
+export const GATE_STEPS = ["typecheck", "lint", "build", "test", "format:check", "test:shell"] as const;
 
 /** 生成物を書く工程と読む工程。1つのレーンで、この順に直列で回す。 */
 const SERIAL = ["typecheck", "lint", "build"] as const;
@@ -47,11 +47,6 @@ export function gateViolations(script: string, scripts: Readonly<Record<string, 
   if (!before("want_node=$(")) out.push("Node のメジャー版を工程より前に確かめていない");
   if (!before("unset $(git rev-parse --local-env-vars)"))
     out.push("git のリポジトリ指定の env を工程より前に外していない");
-  const typesAt = steps.find((s) => s.name === "types")?.at ?? -1;
-  const firstLane = code.indexOf("set -m");
-  if (typesAt < 0 || firstLane < 0 || typesAt > firstLane) {
-    out.push("全レーンが読む生成物（types）をレーンを起こす前に作っていない");
-  }
 
   const at = SERIAL.map((n) => steps.find((s) => s.name === n)?.at ?? -1);
   const inOrder = at.every((pos, i) => pos >= 0 && (i === 0 || pos > (at[i - 1] ?? Infinity)));
@@ -87,12 +82,6 @@ describe("品質ゲート", () => {
       "  step lint pnpm run lint || rc=1\n",
       "  exit $rc\n) </dev/null &\n(\n  step lint pnpm run lint || rc=1\n",
     );
-    const typesInLane = gate
-      .replace("step types pnpm run types || pre_rc=1", "")
-      .replace("  step test pnpm run test\n", "  step types pnpm run types\n  step test pnpm run test\n");
-    expect(gateViolations(typesInLane, pkg.scripts)).toEqual([
-      "全レーンが読む生成物（types）をレーンを起こす前に作っていない",
-    ]);
     expect(gateViolations(splitLane, pkg.scripts)).toEqual([
       "typecheck → lint → build を1つのレーンで直列に回していない",
     ]);

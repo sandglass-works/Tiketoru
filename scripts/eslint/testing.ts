@@ -6,9 +6,21 @@ import { REPO_ROOT } from "../../tests/lib/sources.ts";
 
 const FLAGS = ["unstable_native_nodejs_ts_config"];
 
-/** リポジトリの設定そのままの eslint（範囲の確かめ・`calculateConfigForFile` 用）。 */
+/**
+ * リポジトリの設定の eslint（範囲の確かめ・`calculateConfigForFile`・実在するパスでの `lintText` 用）。
+ *
+ * typescript-eslint は `CI=true` のとき、型情報のプログラムをディスクの中身から1回だけ作る（single run）。すると
+ * `lintText` に渡した見本の中身には型が引けず、型情報つきのルールが黙って何も言わない（CI でだけ落ちた）。テストでは切る。
+ */
 export function repoEslint(): ESLint {
-  return new ESLint({ cwd: REPO_ROOT, flags: FLAGS });
+  return new ESLint({
+    cwd: REPO_ROOT,
+    flags: FLAGS,
+    overrideConfig: {
+      files: ["**/*.{ts,tsx,mts}"],
+      languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+    },
+  });
 }
 
 /**
