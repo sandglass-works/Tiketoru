@@ -1,0 +1,92 @@
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
+import { validator } from "hono/validator";
+import { z } from "zod";
+import { withDatabase, type Database } from "../db/connection.ts";
+import type { Member } from "../db/member-auth.ts";
+
+export interface ApiBindings {
+  HYPERDRIVE?: { connectionString: string };
+  MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  MAIL_MODE: string;
+  LOGIN_CODE_SECRET?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_HOSTNAME: string;
+  TURNSTILE_ACTION: string;
+}
+export interface ApiEnv {
+  Bindings: ApiBindings;
+  Variables: { member: Member; sessionToken: string };
+}
+
+const problems = {
+  invalid_input: [400, "入力を確認してください"],
+  unauthenticated: [401, "ログインが必要です"],
+  invalid_code: [401, "ログインコードを確認できません"],
+  forbidden: [403, "この操作は許可されていません"],
+  not_found: [404, "見つかりません"],
+  too_large: [413, "入力が大きすぎます"],
+  json_required: [415, "JSON で送信してください"],
+  key_conflict: [422, "同じ冪等キーが別の要求に使われています"],
+  rate_limited: [429, "時間をおいてお試しください"],
+  internal_error: [500, "処理を完了できませんでした"],
+  unavailable: [503, "一時的に利用できません"],
+} as const;
+type ProblemCode = keyof typeof problems;
+
+export class ApiError extends Error {
+  readonly code: ProblemCode;
+  constructor(code: ProblemCode) {
+    super(code);
+    this.code = code;
+  }
+}
+
+function problem(code: ProblemCode) {
+  const [status, title] = problems[code];
+  const headers = new Headers({ "Content-Type": "application/problem+json", "Cache-Control": "private, no-store" });
+  if (status === 429 || status === 503) headers.set("Retry-After", status === 429 ? "60" : "5");
+  return new Response(JSON.stringify({ type: "/problems/" + code.replaceAll("_", "-"), title, status, code }), {
+    status,
+    headers,
+  });
+}
+
+export function jsonInput<T>(schema: z.ZodType<T>) {
+  return validator("json", (value: unknown): T => {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) throw new ApiError("invalid_input");
+    return parsed.data;
+  });
+}
+
+export function database<T>(c: Context<ApiEnv>, run: (db: Database) => Promise<T>) {
+  if (!c.env.HYPERDRIVE) throw new ApiError("unavailable");
+  return withDatabase(c.env.HYPERDRIVE.connectionString, run);
+}
+
+const sameOrigin: MiddlewareHandler<ApiEnv> = async (c, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    if (c.req.header("Origin") !== new URL(c.req.url).origin) throw new ApiError("forbidden");
+    if (c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json")
+      throw new ApiError("json_required");
+  }
+  return next();
+};
+
+export function apiRouter() {
+  const app = new Hono<ApiEnv>().basePath("/api");
+  app.onError((error) =>
+    problem(
+      error instanceof ApiError
+        ? error.code
+        : error instanceof HTTPException && error.status === 400
+          ? "invalid_input"
+          : "internal_error",
+    ),
+  );
+  app.notFound(() => problem("not_found"));
+  app.use("*", sameOrigin, bodyLimit({ maxSize: 64 * 1024, onError: () => problem("too_large") }));
+  return app;
+}

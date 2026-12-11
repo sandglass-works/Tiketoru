@@ -47,6 +47,9 @@
 
 | 分野 | 寄せた先 | 前の形 | 決めた記録 |
 | --- | --- | --- | --- |
+| メールのコードと DB セッション | `node:crypto` の一様乱数・HMAC・定数時間比較・ハッシュ、Hono の Cookie、PostgreSQL のトランザクション | Better Auth の Email OTP も比較した。既存の3表でコード消費・初回の会員作成・セッション発行を一度に確定でき、4つの API とハッシュだけを持つ保存形式に合う。ログイン手段を増やすときに再比較する | #26・#27 |
+| 認証済み API の流量制限 | Workers の Rate Limiting 束縛 | 会員 ID ごとの大まかな上限は拠点のカウンタで足りる。コード照合の5回は DB で守る | #27 |
+| Bot 検証 | `fetch` で Turnstile Siteverify を呼び、対応するホストと操作を照合する | 送信は固定 URL への1回の POST で、専用 SDK は不要 | #27 |
 | JST の暦日と現在時刻 | `Intl.DateTimeFormat`・`Date` | 日本時間への変換と日付境界の判定は標準機能で足りる | #26 |
 | スクリプトの引数 | `node:util` の `parseArgs`（`strict: true`）を `scripts/lib/args.ts` で包む | `process.argv.includes(...)` の手書き。知らないフラグを黙って捨てる | #1 |
 | 1ファイルの行数の数え方 | eslint 組み込みの `max-lines` を上限0で走らせて数を受け取る | 数え方を書き写すと、eslint の版が変わったときに食い違う | #5 |

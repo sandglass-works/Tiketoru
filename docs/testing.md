@@ -27,6 +27,8 @@
 
 ### 実 DB
 
+`VITEST_DB=1 pnpm exec vitest run --project workers` は、マイグレーション済みの専用 DB をテスト用 Hyperdrive に接続する。会員 API のログイン・失効と、作成 POST の冪等応答を workerd から実 DB まで検証する。CI の品質ゲートはこの組み合わせも回す。
+
 手元ではテスト用の PostgreSQL コンテナを起こし、公開したポートを渡す。次の例は空きポートを使い、終了時に自分が起こしたコンテナを止める。
 
 ```sh

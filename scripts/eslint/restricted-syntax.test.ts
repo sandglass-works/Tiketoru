@@ -78,6 +78,11 @@ describe("eslint.config.ts の範囲", () => {
     return [...new Set(result?.messages.map((m) => m.ruleId))];
   };
   const ARGV = `export const dry = process.argv.includes("--dry-run");\n`;
+  it("主体のロールを左右どちらから比較しても落とす", async () => {
+    for (const comparison of ['actor.role === "member"', '"staff" !== actor.role']) {
+      expect(await ruleIds("src/worker/example.ts", `export const ok = ${comparison};`)).toEqual(["scan/direct-role"]);
+    }
+  });
   const AS_INCLUDES = `declare const K: readonly "a"[]; declare const v: string;\nexport const ok = (K as readonly string[]).includes(v);\n`;
 
   it("process.argv の手書きは scripts/ で落ち、テストは通す", async () => {

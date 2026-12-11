@@ -43,8 +43,19 @@ export default defineConfig({
       { extends: true, test: { name: "node", include: [LAYERS.node], exclude: [...EXCLUDE, ...OTHER_LAYERS] } },
       {
         extends: true,
-        plugins: [cloudflareTest({ config: true })],
-        test: { name: "workers", include: [LAYERS.workers], exclude: EXCLUDE },
+        plugins: [
+          cloudflareTest(({ inject }) => {
+            const url = inject("workerDatabaseUrl");
+            return { config: true, ...(url ? { miniflare: { hyperdrives: { HYPERDRIVE: url } } } : {}) };
+          }),
+        ],
+        test: {
+          name: "workers",
+          include: [LAYERS.workers],
+          exclude: EXCLUDE,
+          provide: { workerDatabaseUrl: null },
+          ...(process.env["VITEST_DB"] === "1" ? { globalSetup: ["./tests/db/global-setup.ts"] } : {}),
+        },
       },
       {
         extends: true,

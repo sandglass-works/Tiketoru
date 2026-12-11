@@ -1,0 +1,1 @@
+CREATE INDEX "login_challenges_email_expiry" ON "login_challenges" USING btree ("email","expires_at");

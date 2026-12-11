@@ -15,6 +15,15 @@ export default async function setup(project: TestProject) {
     await withClient(template, async (client) => {
       await prepareLocalRole(client);
       await runMigrations(client);
+      if (project.name === "workers") {
+        const url = new URL("postgresql://localhost");
+        url.hostname = client.host === "::1" ? "[::1]" : client.host;
+        url.port = String(client.port);
+        url.username = "tiketoru_app";
+        url.password = "unused"; // 手元の trust 認証でも Hyperdrive の構成にはパスワード欄が要る。
+        url.pathname = template;
+        project.provide("workerDatabaseUrl", url.href);
+      }
     });
     project.provide("dbTemplate", template);
   } catch (error) {
