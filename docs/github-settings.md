@@ -69,15 +69,18 @@ GitHub 側で作る追従のマージコミットで、エージェントの手�
 | Dependabot security updates | `repo.security_and_analysis.dependabot_security_updates.status: "enabled"` | GitHub Flow なので、`main` 向けに作られる PR が運用と合う。CI はブランチ名 `dependabot/*` を通し、本文の検査は飛ばす（上流の公開済みの変更履歴のため） |
 | Secret scanning | `repo.security_and_analysis.secret_scanning.status: "enabled"` | public の既定 |
 | push protection | `repo.security_and_analysis.secret_scanning_push_protection.status: "enabled"` | public の既定。手元のフック（`docs/public-repo.md`）とは別の層 |
-| 脆弱性の非公開の報告 | `security.private_vulnerability_reporting.enabled: false` | 未決（#10） |
-| Code scanning（CodeQL） | `security.code_scanning_default_setup: "not-configured"` | 未決（#10） |
+| 脆弱性の非公開の報告 | `security.private_vulnerability_reporting.enabled: true` | 発見者が修正前の詳細をメンテナーに直接報告できるようにする |
+| Code scanning（CodeQL） | `security.code_scanning_default_setup: "configured"` | GitHub の既定構成で TypeScript と GitHub Actions を継続的に解析し、脆弱性を見つける |
+
+Dependabot version updates は [`.github/dependabot.yml`](../.github/dependabot.yml) で設定する。pnpm の依存と、CI のワークフロー・composite action が使う外部 action を週1回確認し、更新を既存の CI で検証する。レビュー量を抑えるため、通常更新の未処理 PR は pnpm と GitHub Actions で各2本までとする。
 
 ## Actions の権限
 
 | 項目 | 値 | 理由 |
 | --- | --- | --- |
 | Actions | `actions.permissions.enabled: true` | |
-| 使える action | `actions.permissions.allowed_actions: "all"`・`actions.permissions.sha_pinning_required: false` | 未決（#10）。SHA で固定していることは `tests/workflows.test.ts` が落とす |
+| 使える action | `actions.permissions.allowed_actions: "all"` | CI で使う外部 action を許可する |
+| action の完全長 SHA 固定 | `actions.permissions.sha_pinning_required: true` | タグの付け替えで実行するコードが変わるのを防ぐ。固定漏れは `tests/workflows.test.ts` で検出し、GitHub 側でも実行を止める |
 | ワークフローのトークンの既定 | `actions.workflow.default_workflow_permissions: "read"` | 書き込みが要るジョブだけ `permissions` で足す |
 | ワークフローが PR を承認する | `actions.workflow.can_approve_pull_request_reviews: false` | |
 
@@ -85,9 +88,7 @@ GitHub 側で作る追従のマージコミットで、エージェントの手�
 
 | 入れていないもの | 理由 |
 | --- | --- |
-| Dependabot version updates（`.github/dependabot.yml`） | 未決（#10） |
-| 脆弱性の非公開の報告・CodeQL・SHA 固定の強制（GitHub 側） | 未決（#10） |
 | 人の承認ラベルで本番反映を止めるチェック | CI から本番へ出さない。マージは人が押す |
-| 定期ワークフロー | まだ無い。足すときは、失敗したら issue を立てる段までを1セットにする |
+| リポジトリで管理する定期ワークフロー | 足すときは、失敗したら issue を立てる段までを1セットにする |
 | ボード（Project） | issue の一覧で足りる |
 | CODEOWNERS | レビューを必須にしていない |
