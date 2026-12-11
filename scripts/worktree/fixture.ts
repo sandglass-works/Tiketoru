@@ -13,7 +13,7 @@ import { CHILD_TIMEOUT_MS, childEnv } from "../../tests/lib/child-env.ts";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
 import { PORT_FILE } from "./layout.ts";
 
-const CLI = join(REPO_ROOT, "scripts/worktree/cli.ts");
+export const CLI = join(REPO_ROOT, "scripts/worktree/cli.ts");
 export const POST_MERGE = join(REPO_ROOT, ".husky/post-merge");
 const ID = {
   GIT_AUTHOR_NAME: "t",

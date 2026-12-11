@@ -1,10 +1,24 @@
 /** worktree の作る（wt:new / WorktreeCreate）。一時リポジトリは fixture.ts。 */
+import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cli, create, fixture, git, run, SLOW, wtPath } from "./fixture.ts";
 import { PORT_FILE, PORT_RANGE } from "./layout.ts";
+
+/** bind できた時点でポートを確保する。他のプロセスが使っている番号だけを飛ばす。 */
+async function listenInRange(server: Server): Promise<number> {
+  for (let port = PORT_RANGE.first; port <= PORT_RANGE.last; port++) {
+    try {
+      await once(server.listen(port, "127.0.0.1"), "listening");
+      return port;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "EADDRINUSE")) throw error;
+    }
+  }
+  throw new Error(`テスト用の待受ポートが ${PORT_RANGE.first}〜${PORT_RANGE.last} にありません`);
+}
 
 describe("作る（wt:new / WorktreeCreate）", SLOW, () => {
   it("フックの JSON から作り、stdout には worktree の絶対パスだけを出す（W1・W3）", () => {
@@ -80,16 +94,15 @@ describe("作る（wt:new / WorktreeCreate）", SLOW, () => {
 
   it("待受ポートは範囲から、他の worktree と listen 中のものを避けて選ぶ（W9）", async () => {
     const { main } = fixture();
-    const server = createServer();
-    await new Promise<void>((r) => server.listen(PORT_RANGE.first, "127.0.0.1", r));
-    try {
-      const a = Number(readFileSync(join(create(main, "chore-9-a"), PORT_FILE), "utf8"));
-      const b = Number(readFileSync(join(create(main, "chore-10-b"), PORT_FILE), "utf8"));
-      expect(a).not.toBe(PORT_RANGE.first);
-      expect(b).not.toBe(a);
-      expect([a, b].every((p) => p >= PORT_RANGE.first && p <= PORT_RANGE.last)).toBe(true);
-    } finally {
-      server.close();
-    }
+    await using first = createServer();
+    await using second = createServer();
+    // 2本目は必ず使用中の候補に当たる。外部のプロセスが先頭を使っていても同じ条件を作れる。
+    const occupied = [await listenInRange(first), await listenInRange(second)];
+    const a = Number(readFileSync(join(create(main, "chore-9-a"), PORT_FILE), "utf8"));
+    const b = Number(readFileSync(join(create(main, "chore-10-b"), PORT_FILE), "utf8"));
+    expect(occupied).not.toContain(a);
+    expect(occupied).not.toContain(b);
+    expect(b).not.toBe(a);
+    expect([a, b].every((p) => p >= PORT_RANGE.first && p <= PORT_RANGE.last)).toBe(true);
   });
 });
