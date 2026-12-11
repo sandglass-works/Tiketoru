@@ -11,7 +11,7 @@ import { trackedTextFiles } from "./lib/sources.ts";
 const RAW_CONTROL_CHAR = /[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 /** 生の制御文字を `相対パス:行（U+XXXX）` で返す。NUL を含むファイルは trackedTextFiles がバイナリとして落とす。 */
-export function rawControlChars(files: readonly { rel: string; text: string }[]): string[] {
+function rawControlChars(files: readonly { rel: string; text: string }[]): string[] {
   return files.flatMap(({ rel, text }) =>
     [...text.matchAll(RAW_CONTROL_CHAR)].map((m) => {
       const line = text.slice(0, m.index).split("\n").length;

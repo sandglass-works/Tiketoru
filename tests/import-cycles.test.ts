@@ -8,7 +8,7 @@ import { relFromRepo, repoImports } from "./lib/ts-project.ts";
 type Graph = Map<string, string[]>;
 
 /** 循環している強連結成分（要素が2以上、または自分を import している1要素）。 */
-export function findCycles(graph: Graph): string[][] {
+function findCycles(graph: Graph): string[][] {
   const index = new Map<string, number>();
   const low = new Map<string, number>();
   const onStack = new Set<string>();

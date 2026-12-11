@@ -17,7 +17,7 @@ function layerOf(rel: string): LayerName | null {
 }
 
 /** テストらしい名前なのに、どの層にも入らないファイル。 */
-export function strayTests(rels: readonly string[]): string[] {
+function strayTests(rels: readonly string[]): string[] {
   return rels.flatMap((rel) => {
     if (!/\.(test|spec)\.[cm]?[jt]sx?$/.test(rel)) return [];
     const layer = layerOf(rel);

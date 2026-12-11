@@ -16,7 +16,7 @@ const ALLOWED_OWN_WALK: Readonly<Record<string, string>> = {
 };
 
 /** ファイルの集め方を自前で書いている箇所を `相対パス:行（理由）` で返す。コメントの中の言及は数えない。 */
-export function ownWalks(files: readonly { rel: string; text: string }[]): string[] {
+function ownWalks(files: readonly { rel: string; text: string }[]): string[] {
   const WALK = /\b(readdirSync|readdir|opendirSync|opendir|globSync|glob)\s*\(/g;
   return files.flatMap(({ rel, text }) => {
     if (rel === SELF || rel in ALLOWED_OWN_WALK) return [];

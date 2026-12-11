@@ -22,7 +22,7 @@ export function mask(match: string): string {
 }
 
 /** 文字の位置を1始まりの行番号にする。 */
-export function lineOf(text: string, index: number): number {
+function lineOf(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
 }
 

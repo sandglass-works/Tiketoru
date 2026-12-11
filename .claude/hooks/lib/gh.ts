@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import { positionalArgs, verbOf, type SimpleCommand } from "./shell.ts";
 
 /** 本文を書き込むサブコマンド。`api` は別扱い（全部見る）。 */
-export const WRITE_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+const WRITE_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
   issue: new Set(["create", "edit", "comment", "close", "reopen"]),
   pr: new Set(["create", "edit", "comment", "review", "close", "reopen", "merge"]),
   release: new Set(["create", "edit"]),
@@ -32,7 +32,7 @@ const FILE_FLAGS: Record<string, ReadonlySet<string>> = {
 
 const MAX_FILE_BYTES = 1024 * 1024;
 
-export function readText(cwd: string, path: string): string | undefined {
+function readText(cwd: string, path: string): string | undefined {
   const abs = resolve(cwd, path);
   if (!existsSync(abs) || !statSync(abs).isFile() || statSync(abs).size > MAX_FILE_BYTES) return undefined;
   return readFileSync(abs, "utf8");

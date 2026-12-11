@@ -18,7 +18,7 @@ import { gitSubcommand, positionalArgs, verbOf, type SimpleCommand } from "../li
 import { stringField, type Check } from "../lib/types.ts";
 
 const SECRET_PREFIXES = [".env", ".dev.vars"];
-export const SECRET_EXCEPTIONS = new Set([".env.example", ".dev.vars.example"]);
+const SECRET_EXCEPTIONS = new Set([".env.example", ".dev.vars.example"]);
 const LISTERS = new Set(["ls", "test", "[", "stat"]);
 /** ファイルの中身を出しうる git のサブコマンド。それ以外（status・check-ignore・add など）は通す。 */
 const GIT_READERS = new Set(["diff", "show", "cat-file", "blame", "grep"]);

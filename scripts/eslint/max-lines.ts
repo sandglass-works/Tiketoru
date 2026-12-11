@@ -18,14 +18,14 @@ import { builtinRules } from "eslint/use-at-your-own-risk";
 export const MAX_LINES = 400;
 
 /** 台帳の天井の刻み。行数をこの単位で切り上げた値を天井にする。 */
-export const CEILING_STEP = 50;
+const CEILING_STEP = 50;
 
 /** 行数から天井を決める。 */
 export function ceilingFor(lines: number): number {
   return Math.ceil(lines / CEILING_STEP) * CEILING_STEP;
 }
 
-export interface MaxLinesOptions {
+interface MaxLinesOptions {
   readonly max: number;
   /** 台帳のキーの起点（リポジトリの根）。 */
   readonly root: string;

@@ -35,6 +35,7 @@ export function untypedEslint(): ESLint {
       files: ["**/*.{ts,tsx,mts}"],
       languageOptions: { parserOptions: { project: null } },
       rules: {
+        "tiketoru/no-any-declaration": "off",
         "@typescript-eslint/no-floating-promises": "off",
         "@typescript-eslint/no-misused-promises": "off",
         "@typescript-eslint/await-thenable": "off",

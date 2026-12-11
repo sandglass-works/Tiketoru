@@ -1,0 +1,20 @@
+{
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "concurrency": 2,
+  "testRunner": "vitest",
+  "reporters": ["clear-text"],
+  "tempDirName": "scratch/stryker",
+  "cleanTempDir": "always",
+  "ignorePatterns": [
+    "**",
+    "!src/**",
+    "!tests/**",
+    "!scripts/**",
+    "!.claude/hooks/**",
+    "!/package.json",
+    "!/tsconfig*.json",
+    "!/vitest.config.ts",
+    "!/cloudflare.config.ts",
+    "!/eslint.config.ts"
+  ]
+}

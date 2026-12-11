@@ -17,7 +17,7 @@ interface PackageJson {
   readonly devEngines?: { readonly runtime?: { readonly name?: unknown; readonly version?: unknown } };
 }
 
-export interface ToolchainInput {
+interface ToolchainInput {
   readonly nvmrc: string;
   readonly packageJson: PackageJson;
   /** コミットされうるファイル（相対パスと中身）。 */
@@ -27,7 +27,7 @@ export interface ToolchainInput {
 const FOREIGN_LOCKFILES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb"]);
 
 /** 版の決め方の食い違いを並べる。 */
-export function toolchainMismatches({ nvmrc, packageJson, files }: ToolchainInput): string[] {
+function toolchainMismatches({ nvmrc, packageJson, files }: ToolchainInput): string[] {
   const out: string[] = [];
   const major = /^(\d+)\s*$/.exec(nvmrc)?.[1];
   if (major === undefined) return [`.nvmrc がメジャーの数字だけでない: ${JSON.stringify(nvmrc)}`];

@@ -52,7 +52,7 @@ export function relFromRepo(file: string): string {
   return path.relative(REPO_ROOT, file).split(path.sep).join("/");
 }
 
-export interface ImportEdge {
+interface ImportEdge {
   /** 行き先（リポジトリの中のファイルの絶対パス）。 */
   readonly to: string;
   /** 書いてある位置。 */
@@ -69,7 +69,7 @@ export interface FileImports {
 }
 
 /** ソースに書かれた import の指定子を、型だけかどうかと一緒に拾う（import・export … from・動的 import・require）。 */
-export function importSpecifiers(file: string, text: string): { specifier: string; pos: number; typeOnly: boolean }[] {
+function importSpecifiers(file: string, text: string): { specifier: string; pos: number; typeOnly: boolean }[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const found: { specifier: string; pos: number; typeOnly: boolean }[] = [];
   const visit = (node: ts.Node): void => {

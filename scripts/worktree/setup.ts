@@ -35,7 +35,7 @@ export interface SetupDeps {
   readonly isListening: (port: number) => boolean;
 }
 
-export const DEFAULT_SETUP_DEPS: SetupDeps = {
+const DEFAULT_SETUP_DEPS: SetupDeps = {
   install: (top) => {
     // テストは一時リポジトリで回すので、依存の入れ方を差し替える（`WT_INSTALL` にシェルのコマンドを渡す）。
     const stub = process.env["WT_INSTALL"];
@@ -48,7 +48,7 @@ export const DEFAULT_SETUP_DEPS: SetupDeps = {
 };
 
 /** その worktree で git のフック（husky の `.husky/_/pre-push`）が動くか。動かないなら理由を返す。 */
-export function hooksProblem(top: string): string | undefined {
+function hooksProblem(top: string): string | undefined {
   let hooksPath: string;
   try {
     hooksPath = git(top, ["config", "--get", "core.hooksPath"]);
@@ -61,7 +61,7 @@ export function hooksProblem(top: string): string | undefined {
 }
 
 /** メインの手元の秘密のファイルを写す。写したファイル名を返す（値は読まない・出さない）。 */
-export function copySecrets(main: string, top: string): string[] {
+function copySecrets(main: string, top: string): string[] {
   const copied: string[] = [];
   for (const name of readdirSync(main)) {
     if (!isSecretName(name) || !statSync(join(main, name)).isFile()) continue;
@@ -74,7 +74,7 @@ export function copySecrets(main: string, top: string): string[] {
 }
 
 /** 待受ポートを割り当てる（既にあればそのまま）。割り当てたポートを返す。 */
-export function assignPort(main: string, top: string, isListening: (port: number) => boolean): number {
+function assignPort(main: string, top: string, isListening: (port: number) => boolean): number {
   const current = readDevPort(top);
   if (current !== undefined) return current;
   const claimed = new Set(

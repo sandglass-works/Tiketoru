@@ -89,7 +89,7 @@ async function rulesContext(ctx: Prepared, sessionId: string | undefined): Promi
 }
 
 /** フックの出力（JSON の文字列）。何も返さないなら `undefined`。 */
-export async function respond(input: HookInput): Promise<string | undefined> {
+async function respond(input: HookInput): Promise<string | undefined> {
   const ctx = await prepare(input);
   if (ctx === undefined) return undefined;
   const reason = await runChecks(ctx);

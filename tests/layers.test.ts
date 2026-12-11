@@ -9,11 +9,11 @@ import { describe, expect, it } from "vitest";
 import { lineOf, relFromRepo, repoImports } from "./lib/ts-project.ts";
 
 /** 上から順に並べた層。添字が大きいほど下の層。 */
-export const LAYERS = ["道具", "入口", "Durable Objects", "外とのつなぎ", "ドメイン", "土台"] as const;
-export type Layer = (typeof LAYERS)[number];
+const LAYERS = ["道具", "入口", "Durable Objects", "外とのつなぎ", "ドメイン", "土台"] as const;
+type Layer = (typeof LAYERS)[number];
 
 /** `src/<名前>/` と層。ここに無い `src/` の下の置き場は地図に無い。 */
-export const SRC_LAYERS: Readonly<Record<string, Layer>> = {
+const SRC_LAYERS: Readonly<Record<string, Layer>> = {
   worker: "入口",
   web: "入口",
   durable: "Durable Objects",
@@ -27,11 +27,11 @@ export const SRC_LAYERS: Readonly<Record<string, Layer>> = {
  * 画面（src/web）が読んでよい置き場。画面はブラウザで動くので、Worker 側の実装（DB のドライバ・秘密）を束に入れない。
  * src/worker は API の型を共有するために、型だけ（`import type`）読んでよい。
  */
-export const WEB_READS: ReadonlySet<string> = new Set(["web", "domain", "lib"]);
-export const WEB_READS_TYPES_ONLY: ReadonlySet<string> = new Set(["worker"]);
+const WEB_READS: ReadonlySet<string> = new Set(["web", "domain", "lib"]);
+const WEB_READS_TYPES_ONLY: ReadonlySet<string> = new Set(["worker"]);
 
 /** 置き場から層を決める。地図に無い置き場は null。 */
-export function layerOf(rel: string): Layer | null {
+function layerOf(rel: string): Layer | null {
   const parts = rel.split("/");
   const [top, second] = parts;
   if (/\.test\.tsx?$/.test(rel)) return "道具";
@@ -47,14 +47,14 @@ function srcArea(rel: string): string | null {
   return parts[0] === "src" && parts.length >= 3 ? (parts[1] ?? null) : null;
 }
 
-export interface SourceImports {
+interface SourceImports {
   readonly rel: string;
   readonly text: string;
   readonly imports: readonly { readonly to: string; readonly pos: number; readonly typeOnly: boolean }[];
 }
 
 /** 違反を `相対パス:行（理由）` で返す。 */
-export function layerOffenders(files: readonly SourceImports[]): string[] {
+function layerOffenders(files: readonly SourceImports[]): string[] {
   return files.flatMap(({ rel, text, imports }) => {
     const from = layerOf(rel);
     if (from === null) return [`${rel}:1（層の地図に無い置き場）`];

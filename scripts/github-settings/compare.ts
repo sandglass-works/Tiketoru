@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** 照合する値の入口。キーの先頭の語がこれのどれか。 */
-export const ROOTS = ["repo", "security", "actions", "rulesets"] as const;
+const ROOTS = ["repo", "security", "actions", "rulesets"] as const;
 
 export interface Expectation {
   readonly key: string;
@@ -45,7 +45,8 @@ export function normalizeRuleset(raw: unknown): { name: string; ruleset: Normali
     throw new Error(`ruleset の形が想定と違う: ${JSON.stringify(raw)}`);
   }
   const rules: Record<string, Json> = {};
-  for (const rule of raw["rules"]) {
+  const entries: readonly unknown[] = raw["rules"];
+  for (const rule of entries) {
     if (!isObject(rule) || typeof rule["type"] !== "string")
       throw new Error(`ルールの形が想定と違う: ${JSON.stringify(rule)}`);
     rules[rule["type"]] = (rule["parameters"] ?? {}) as Json;

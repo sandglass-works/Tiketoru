@@ -1,0 +1,14 @@
+{
+  // cf と Vitest が実行時に読む入口。DB の設定も有効にして全層をたどる。
+  "includeEntryExports": true,
+  "entry": [
+    "{src,scripts,tests}/**/*.test.{ts,tsx}",
+    "src/web/main.tsx",
+    "scripts/worktree/cli.ts",
+    "scripts/public-guard/cli.ts",
+    "scripts/github-settings/check.ts",
+    "cloudflare.config.ts",
+    "src/worker/index.ts",
+    ".claude/hooks/pre-tool-use.ts",
+  ],
+}

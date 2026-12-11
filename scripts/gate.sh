@@ -7,7 +7,7 @@
 #   A: typecheck → lint → build   … typecheck が生成する型（.cloudflare/types）を lint と build が読む。並べると生成物の
 #                                    取り合いで、同じコミットでも順番次第で落ちるので直列にする
 #   B: browser:install → test     … node・workers・実ブラウザの層。VITEST_DB=1 なら実 DB も回す
-#   C: format:check               … 誰とも競合しない
+#   C: format:check → duplicates → unused  … ソースを読む軽い検査
 #   D: test:shell                 … フックやスクリプトを子プロセスごと起こすテスト
 #
 # 先に落ちた工程で打ち切らない。工程ごとのログを溜め、終わったら落ちた工程のログだけをまとめて出す
@@ -91,7 +91,11 @@ lanes="$lanes $!"
 
 (
   guard_lane
-  step format:check pnpm run format:check
+  rc=0
+  step format:check pnpm run format:check || rc=1
+  step duplicates pnpm run duplicates || rc=1
+  step unused pnpm run unused || rc=1
+  exit $rc
 ) </dev/null &
 lanes="$lanes $!"
 

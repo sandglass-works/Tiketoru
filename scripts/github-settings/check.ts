@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { cliArgs } from "../lib/args.ts";
 import { compareSettings, normalizeRuleset, readExpectations, type Json, type Snapshot } from "./compare.ts";
 
-export const SETTINGS_DOC = new URL("../../docs/github-settings.md", import.meta.url);
+const SETTINGS_DOC = new URL("../../docs/github-settings.md", import.meta.url);
 
 /** `gh api <path>` の JSON。`allowMissing` なら 404 を null にする（無効の設定を 404 で返す API がある）。 */
 function ghApi(path: string, options: { allowMissing?: boolean } = {}): Json {

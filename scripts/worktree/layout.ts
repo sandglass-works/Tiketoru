@@ -10,13 +10,13 @@ import { join } from "node:path";
 
 /** ブランチの種類（CLAUDE.md の「ブランチと PR」）。 */
 export const KINDS = ["feat", "fix", "chore", "docs", "refactor", "test"] as const;
-export type Kind = (typeof KINDS)[number];
+type Kind = (typeof KINDS)[number];
 
 /** 新しいブランチの向け先（GitHub Flow なので常にこれ）。 */
 export const BASE_BRANCH = "main";
 
 /** worktree の置き場（メインの作業場所からの相対。Claude Code の既定と同じ）。 */
-export const HOME_REL = ".claude/worktrees";
+const HOME_REL = ".claude/worktrees";
 
 /** その作業場所の dev サーバーの待受ポートを書くファイル（gitignore 済み。秘密ではないので読んでよい）。 */
 export const PORT_FILE = ".dev-port";

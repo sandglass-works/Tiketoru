@@ -8,7 +8,7 @@ export interface HookInput {
   readonly session_id?: string;
 }
 
-export interface CheckContext {
+interface CheckContext {
   readonly tool: string;
   readonly toolInput: Record<string, unknown>;
   readonly cwd: string;
