@@ -10,14 +10,18 @@ import ts from "typescript";
 import { REPO_ROOT } from "./sources.ts";
 
 /**
- * 型検査に使う tsconfig。道具・Worker 側・画面・Workers の上のテストの4つで、リポジトリのソースを全部覆う。
+ * 型検査に使う tsconfig。Worker 側・画面・Workers の上のテスト・道具の4つで、リポジトリのソースを全部覆う。
  * 全部が `pnpm typecheck` で回り、ソースが1つ残らずどれかに入ることは tests/typecheck-coverage.test.ts が見る。
+ *
+ * 道具（tsconfig.json）を最後に置く。eslint の型情報（eslint.config.ts）は、ファイルが見つかるまでこの順に型のプログラムを
+ * 作るので、Node・vitest・eslint の型を抱えた重い道具のプログラムを先に作ると、アプリのファイル1つを lint するだけで
+ * 約6倍かかる（CI でテストが打ち切りに当たった）。道具とアプリの tsconfig は同じファイルを持たないので、順番で結果は変わらない。
  */
 export const TSCONFIGS = [
-  "tsconfig.json",
   "tsconfig.worker.json",
   "tsconfig.web.json",
   "tsconfig.workers-test.json",
+  "tsconfig.json",
 ] as const;
 
 /** tsconfig を解決した結果（対象ファイル・コンパイラオプション）。 */
