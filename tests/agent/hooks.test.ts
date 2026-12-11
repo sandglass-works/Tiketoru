@@ -154,6 +154,8 @@ const SWITCH_BY_PLACE: readonly [string, string, string, boolean][] = [
 const MUST_ALLOW: readonly [string, string][] = [
   ["普通の PR", `gh pr create --title "座席の仮押さえ" --body "決済が終わったら確定する"`],
   ["普通の本文のファイル", "gh pr create --title x --body-file body-ok.md"],
+  // 設計メモの関門は git の差分で決まるので、止める側は一時リポジトリで回す（design-memo.shell.test.ts）。
+  ["本文に重い判断の語が出るだけ", `gh pr create --title "pgTable( と CREATE TABLE" --body "src/db と依存の追加"`],
   ["本文のファイルが手元の絶対パス", `gh pr create --title x --body-file ${join(dir, "body-ok.md")}`],
   ["読むだけの gh", `gh issue list --search "${LOCAL_WORD}"`],
   ["普通のコミット", "git commit -m 'feat: 座席の仮押さえ'"],

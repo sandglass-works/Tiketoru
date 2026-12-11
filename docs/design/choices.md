@@ -1,0 +1,60 @@
+# 選定の台帳
+
+汎用の処理を自作する前に引く表。1分野1行で、採ったもの・標準機能へ寄せたもの・自作を続けるものを持つ。
+比べた中身と長い理由は、決めた記録（issue）か元の設計資料に置き、ここには結論だけを書く。版は書かない（`package.json` が正）。
+
+## 使い方
+
+- 汎用の処理（ドメインを読まない処理）を書く前に、まずこの表を引く。載っている分野は調べ直さない。
+- 載っていなければ「標準機能 → 既存の依存 → 新しいライブラリ」の順に当たる。新しいライブラリまで探すのは、下の「間違えやすい分野」のときと、数行のヘルパーでは済まない汎用の処理のとき。
+- 調べたら、採らなかった結論も含めて、同じ PR でこの表に1行足す。
+- 依存の追加・新しいテーブル・`src/` 直下の新しい層は重い判断で、設計メモの承認が要る（skill `start`）。承認の無い PR はフック（`.claude/hooks/checks/design-memo.ts`）が作らせない。
+
+### 標準機能の調べ先
+
+| 動く場所 | 調べ先 |
+| --- | --- |
+| Worker・Durable Objects | Workers の実行環境の API（Web 標準の `fetch`・`URL`・`crypto.subtle`・`Intl`・`structuredClone` など）と、Cloudflare の製品（Queues・Durable Objects の alarm と SQLite・Rate Limiting） |
+| API の入口 | Hono に同梱のミドルウェアとヘルパー（バリデーター・Cookie・CORS・JWT など） |
+| 画面 | React 19 の API とブラウザの標準（`<dialog>`・`<form>`・`Intl`） |
+| スクリプト・フック | Node の標準モジュール（`node:util` の `parseArgs`・`node:fs` など） |
+| 言語 | TypeScript と ES の標準（`Map.groupBy`・`toSorted`・`Set` の集合演算など） |
+
+### 間違えやすい分野
+
+ここに当たる処理は、短くても自作の前にライブラリを探す。
+
+日付・タイムゾーン／暗号・署名・トークン（JWS・QR の署名）／認証（ワンタイムコード・セッション）／決済の冪等性と Webhook の署名の検証／乱数（待合室の乱択）／レート制限／再試行とバックオフ／Unicode の正規化／CSV
+
+## 採ったもの（ライブラリ）
+
+| 分野 | 採ったもの | 理由 | 決めた記録 |
+| --- | --- | --- | --- |
+| API のルーティング | Hono | Workers で動き、ミドルウェアで入口（認証・入力の検査・エラーの形）を1箇所に寄せられる | #3・#5 |
+| 入力の検査 | zod | 境界での解析を1箇所に寄せ、型と検査を同じ定義から出す | #3 |
+| DB の操作とマイグレーション | Drizzle ORM・drizzle-kit。ドライバは `pg` | `pg` は Hyperdrive が推奨するドライバ。他の ORM との比較はスキーマを敷く #26 で足す | #3・#17 |
+| トークン（JWS） | jose | Web Crypto の上で動き、Workers でも使える。署名と検証を自作しない | #3 |
+| 画面 | React・TanStack Router・TanStack Query | 本人ごとに動く画面で SSR の利点が小さい。パスと検索の引数を型で検査し、問い合わせの間隔と再試行を宣言的に書く（[tech-stack.md](tech-stack.md) の2） | #3 |
+| 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない | #3・#5 |
+| テスト | Vitest・`@cloudflare/vitest-plugin`・Vitest のブラウザモード（Playwright） | 層ごとに同じ道具で回せる。Durable Objects・Queues を手元で再現できる | #3・#8・#17 |
+| 負荷試験 | k6 | 到着の速さで負荷を掛ける実行方式（arrival-rate）で「毎秒何人来るか」を再現できる（[load-test-plan.md](load-test-plan.md)） | #3 |
+| lint・整形 | eslint（自前のルール）・oxlint（画面）・prettier | 自前のルールを eslint の形で持てる。Vite+（`vp`）は道具が二重になるので採らない（[architecture.md](architecture.md) の「やらないと決めたこと」） | #5・#8・#17 |
+| git のフック | husky・lint-staged | フックをリポジトリで持ち、全員に同じものを入れる | #1・#8 |
+| シェルの解析（エージェントのフック） | unbash | 正規表現で区切ると引用符の中で切れて誤って止める。構文として読む | #1・#7 |
+| YAML の読み取り（ワークフローの検査） | yaml | ワークフローを構造で検査する | #6 |
+
+## 標準機能へ寄せたもの（自作をやめた）
+
+| 分野 | 寄せた先 | 前の形 | 決めた記録 |
+| --- | --- | --- | --- |
+| スクリプトの引数 | `node:util` の `parseArgs`（`strict: true`）を `scripts/lib/args.ts` で包む | `process.argv.includes(...)` の手書き。知らないフラグを黙って捨てる | #1 |
+| 1ファイルの行数の数え方 | eslint 組み込みの `max-lines` を上限0で走らせて数を受け取る | 数え方を書き写すと、eslint の版が変わったときに食い違う | #5 |
+
+## 自作を続けるもの
+
+| 分野 | 理由 | 見直す合図 | 決めた記録 |
+| --- | --- | --- | --- |
+| 待合室 | Cloudflare の Waiting Room 製品は Business だと1部屋・来た順だけで JSON の応答が無く、SPA の API の前に置けない。公演ごとの列・開始時刻・購入中の人数との連動は業務の中身（[waiting-room.md](waiting-room.md)） | Enterprise の追加購入をしたら、サイト全体の外側の防壁として前に足す | #3 |
+| 行数の上限の台帳 | 組み込みの `max-lines` には、既存の超過を天井にして減る方向にだけ動かす仕組みが無い（数え方は組み込みに任せている） | eslint か lint の道具に、同じ天井の仕組みが入ったとき | #5 |
+
+理由が文書に残っていない自作の道具（公開の見張り・worktree の管理）は、#47 で棚卸ししてから載せる。

@@ -101,13 +101,4 @@ PostgreSQL に届く量を、来た人数ではなく入場の速さで決まる
 
 ## 使う主なライブラリ
 
-| 用途 | ライブラリ |
-| --- | --- |
-| API のルーティング | Hono |
-| 入力の検査 | zod |
-| DB の操作とマイグレーション | Drizzle ORM と drizzle-kit。ドライバは `pg`（Hyperdrive が推奨するもの） |
-| トークン（JWS） | jose |
-| 画面 | React・TanStack Router・TanStack Query |
-| テスト | Vitest と `@cloudflare/vitest-plugin`（`cloudflare.config.ts` を読み、Durable Objects・Queues・流量の上限を手元で再現する）・k6 |
-
-選定の候補の比較と、自作にしたものの理由は、実装の段で選定の台帳に残す（#24）。
+分野ごとの結論（採らなかったもの・自作を続けるものを含む）は [選定の台帳](choices.md) に1箇所でまとめる。新しく選ぶときはそこに足す。
