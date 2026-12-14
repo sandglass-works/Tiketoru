@@ -34,7 +34,13 @@ export function run(
 ) {
   const r = spawnSync(cmd, args, {
     cwd,
-    env: childEnv({ ...ID, WT_INSTALL: INSTALL, ...extra }),
+    env: childEnv({
+      ...ID,
+      WT_INSTALL: INSTALL,
+      WT_GH: join(import.meta.dirname, "fixture-gh.sh"),
+      WT_TEST_PRS: "[]",
+      ...extra,
+    }),
     encoding: "utf8",
     timeout: CHILD_TIMEOUT_MS,
     ...(input === undefined ? {} : { input }),
