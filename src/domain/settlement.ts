@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ORDER_STATUSES, PAYMENT_STATUSES } from "./statuses.ts";
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -25,3 +26,15 @@ export const orderSources: Record<OrderStatus, OrderStatus[]> = {
 };
 
 export const notificationTopics = ["tickets-issued", "confirmation-email"] as const;
+
+export const scanKinds = ["orders", "outbox", "seats"] as const;
+export type ScanKind = (typeof scanKinds)[number];
+export const paymentMessage = z.union([
+  z.strictObject({ eventId: z.uuid() }),
+  z.strictObject({ paymentId: z.uuid() }),
+  z.strictObject({ operation: z.literal("reconcile") }),
+  z.strictObject({ scan: z.enum(scanKinds), after: z.uuid().optional() }),
+  z.strictObject({ orderId: z.uuid() }),
+  z.strictObject({ performanceId: z.uuid() }),
+]);
+export type PaymentMessage = z.infer<typeof paymentMessage>;

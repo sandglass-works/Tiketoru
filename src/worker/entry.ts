@@ -31,6 +31,10 @@ export default {
       ctx,
     );
   },
+  async scheduled(_controller: ScheduledController, env: ApiBindings) {
+    if (!env.PAYMENT_EVENTS) throw new Error("照合を起動する決済キューが必要です");
+    await env.PAYMENT_EVENTS.send({ operation: "reconcile" });
+  },
   async queue(batch: MessageBatch<unknown>, env: ApiBindings, ctx: ExecutionContext) {
     const bindings = runtime(env, ctx);
     for (const message of batch.messages) {

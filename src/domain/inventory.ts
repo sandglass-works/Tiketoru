@@ -59,3 +59,9 @@ export function nextHoldState(row: HoldRecord, action: HoldAction, time: number)
 export function inventoryName(performanceId: string, groupId: string, part: number) {
   return JSON.stringify([performanceId, groupId, part]);
 }
+
+export interface SoldSeat {
+  seatId: string;
+  memberId: string;
+  holdId: string;
+}

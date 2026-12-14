@@ -64,14 +64,14 @@ flowchart TB
 | Static Assets | 画面（SPA）の配信。どのパスも `index.html` に落とす | — |
 | API（Worker の fetch） | 認証・入力の検査・トークンの検証・Durable Objects と DB の呼び出し・決済の通知の受け口 | 状態（毎回 Durable Objects か DB から読む） |
 | 消費者（Worker の queue） | 決済の通知からの確定・返金・発券の通知・メール | 画面への応答 |
-| 定期処理（Worker の scheduled） | 期限を過ぎた注文の照合（毎分）・outbox の取りこぼしの掃き出し・Durable Objects と DB の突き合わせ | — |
+| 定期処理（Worker の scheduled） | 期限直前・期限後の注文の照合（毎分）・outbox の取りこぼしの掃き出し・Durable Objects と DB の突き合わせ | — |
 | `QueueCoordinator`・`QueueShard` | 待合室（[waiting-room.md](waiting-room.md)） | 購入の中身 |
 | `ShopperSession` | 入場トークンの消費・本人の仮押さえと上限・本人の操作の直列化 | 在庫 |
 | `SeatSection`・`StockPool` | 在庫と仮押さえ・確定（commit）・期限切れの解放 | 金額・会員の情報 |
 | `ProviderGate` | 決済サービスの API の流量の枠 | — |
 | PostgreSQL | 売れた事実と金額の正本・会員・監査 | 仮押さえ |
 | Hyperdrive | DB への接続をまとめる。クエリのキャッシュは切る | — |
-| Queues | 決済の通知（`payment-events`）と後続の処理（`outbox`）を、少なくとも1回届ける | 順序（消費者は順序に依らない） |
+| Queues | 決済の通知と照合の依頼（`payment-events`）・後続の処理（`outbox`）を、少なくとも1回届ける | 順序（消費者は順序に依らない） |
 
 ## Worker の分け方
 

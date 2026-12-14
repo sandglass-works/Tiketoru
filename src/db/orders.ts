@@ -36,8 +36,8 @@ export async function lockOrder(tx: Transaction, id: string) {
   return order;
 }
 
-async function activeAttempt(tx: Transaction, id: string) {
-  const [payment] = await tx
+export function activeAttempts(tx: Transaction, id: string) {
+  return tx
     .select()
     .from(payments)
     .where(
@@ -46,7 +46,6 @@ async function activeAttempt(tx: Transaction, id: string) {
         inArray(payments.status, ["created", "processing", "requires_action", "unknown", "succeeded"]),
       ),
     );
-  return payment;
 }
 
 // 同じ作成 POST が途中で止まった場合に備え、確保した試行を受付行に一緒に保存する。
@@ -107,7 +106,7 @@ export async function preparePayment(
         !target.retry ||
         order.status !== "pending_payment" ||
         order.expiresAt <= now() ||
-        (await activeAttempt(tx, order.id))
+        (await activeAttempts(tx, order.id)).length > 0
       )
         return deny("order_conflict");
     }
@@ -136,7 +135,8 @@ export async function beginCancel(db: Database, id: string, member: string) {
     if (order.status !== "pending_payment" && order.status !== "reconciling") return { order };
     // 作成と取りやめが並んでも、新しい決済試行を開始させない。
     await changeOrder(tx, id, "reconciling");
-    const attempt = await activeAttempt(tx, id);
+    if (!order.cancelRequested) await tx.update(orders).set({ cancelRequested: true }).where(eq(orders.id, id));
+    const [attempt] = await activeAttempts(tx, id);
     if (!attempt) await changeOrder(tx, id, "canceled");
     return { order: { ...order, status: attempt ? ("reconciling" as const) : ("canceled" as const) }, attempt };
   });

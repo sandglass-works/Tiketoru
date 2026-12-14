@@ -3,63 +3,36 @@ import { tokenHash } from "../db/member-auth.ts";
 import { publicKeys, verifyTicket } from "../domain/ticket-qr.ts";
 import { qrKeyPair } from "../../tests/lib/ticket-keys.ts";
 import { env, exports } from "cloudflare:workers";
-import { createExecutionContext, createMessageBatch, getQueueResult, waitOnExecutionContext } from "cloudflare:test";
+import { createExecutionContext, createMessageBatch, getQueueResult } from "cloudflare:test";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
 import type {} from "../../tests/db/worker-context.ts";
-import { withDatabase, type Database } from "../db/connection.ts";
-import { generalSale } from "../../tests/db/sale.ts";
+import { withDatabase } from "../db/connection.ts";
+import { orderFixture, placeOrder, sendRequest } from "../../tests/workers/orders.ts";
 import { ticketTypes } from "../db/schema/catalog.ts";
 import { accountPurchases, orderItems, tickets } from "../db/schema/sales.ts";
 import { outbox, payments, paymentEvents, refunds } from "../db/schema/settlement.ts";
 import { signMockNotification } from "../payments/mock-webhook.ts";
 import { now } from "../lib/time.ts";
+import { changeOrder } from "../db/orders.ts";
 import { recordEvent } from "../db/payment-events.ts";
 import { consumeMessage } from "./settlement-queue.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import entry from "./entry.ts";
 import type { ApiBindings } from "./api.ts";
-import { member, enter, siteverify } from "../../tests/workers/shopping.ts";
-import { shardIndex, shardName } from "../domain/queue.ts";
+import { member } from "../../tests/workers/shopping.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-async function fixture(db: Database, sender = (request: Request) => sendRequest(request, env)) {
-  const { performanceId, ticketTypeId } = await generalSale(db, inject("shoppingFixture").performanceId, 1500);
-  const buyer = await member(db, sender),
-    base = "/performances/" + performanceId;
-  siteverify();
-  await enter(buyer, performanceId);
-  expect((await buyer(base + "/shopping", "POST", {})).status).toBe(201);
-  const held = await buyer(base + "/holds", "POST", { ticketTypeId, quantity: 2 });
-  const { holdId } = z.object({ holdId: z.string() }).parse(await held.json());
-  const shard = exports.QueueShard.getByName(shardName(performanceId, await shardIndex(buyer.id)));
-  expect((await shard.report()).occupied).toBe(1);
-  return { buyer, holdId, performanceId, ticketTypeId, shard };
-}
-
-async function placeOrder(buyer: Awaited<ReturnType<typeof member>>, holdId: string) {
-  const response = await buyer("/orders", "POST", { holdId });
-  expect(response.status).toBe(201);
-  return z.object({ orderId: z.uuid(), paymentId: z.uuid() }).parse(await response.json());
-}
-
-async function sendRequest(request: Request, bindings: ApiBindings) {
-  const ctx = createExecutionContext();
-  const response = await entry.fetch(request, bindings, ctx);
-  await waitOnExecutionContext(ctx);
-  return response;
-}
-
 it.skipIf(!inject("workerDatabaseUrl"))(
-  "会員の仮押さえから模擬決済・Queues で2枚を発券し、入場口で使用済みにする",
+  "2枚の発券と入場を記録し、全額返金後は以前の QR での新たな入場を拒む",
   async () => {
     if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
       const keyPair = await qrKeyPair();
       const signing = { ...env, TICKET_KEYS: JSON.stringify([keyPair.private]) };
-      const { buyer, holdId, performanceId, ticketTypeId, shard } = await fixture(db, (request) =>
+      const { buyer, holdId, performanceId, ticketTypeId, shard } = await orderFixture(db, (request) =>
         sendRequest(request, signing),
       );
       const other = await member(db, (request) => exports.default.fetch(request));
@@ -72,7 +45,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       expect([first.status, replay.status]).toEqual([201, 201]);
       const receipt = await first.json();
       expect(await replay.json()).toEqual(receipt);
-      const { orderId } = z.object({ orderId: z.uuid() }).parse(receipt);
+      const { orderId, paymentId } = z.object({ orderId: z.uuid(), paymentId: z.uuid() }).parse(receipt);
       const path = "/orders/" + orderId;
       expect((await other(path)).status).toBe(404);
       expect((await buyer("/orders", "POST", { holdId })).status).toBe(409);
@@ -97,19 +70,20 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         token = randomBytes(32).toString("base64url");
       const scan = { qr, scanId: crypto.randomUUID(), scannedAt: now().toISOString() };
       const origin = "https://example.com";
-      const sync = await sendRequest(
-        new Request(origin + "/api/gate/scans", {
-          method: "POST",
-          headers: {
-            Origin: origin,
-            Authorization: "Bearer " + deviceId + "." + token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ scans: [scan] }),
-        }),
-        { ...signing, GATE_DEVICES: JSON.stringify([{ deviceId, performanceId, hash: tokenHash(token) }]) },
-      );
-      expect(await sync.json()).toEqual({ results: [{ scanId: scan.scanId, result: "accepted" }] });
+      const sync = (scans: (typeof scan)[]) =>
+        sendRequest(
+          new Request(origin + "/api/gate/scans", {
+            method: "POST",
+            headers: {
+              Origin: origin,
+              Authorization: "Bearer " + deviceId + "." + token,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ scans }),
+          }),
+          { ...signing, GATE_DEVICES: JSON.stringify([{ deviceId, performanceId, hash: tokenHash(token) }]) },
+        );
+      expect(await (await sync([scan])).json()).toEqual({ results: [{ scanId: scan.scanId, result: "accepted" }] });
       expect(await (await buyer(detail)).json()).toMatchObject({ status: "used", qr: null });
       expect(
         await db.select({ sold: ticketTypes.sold }).from(ticketTypes).where(eq(ticketTypes.id, ticketTypeId)),
@@ -133,6 +107,30 @@ it.skipIf(!inject("workerDatabaseUrl"))(
           { timeout: 8000 },
         )
         .toBe(2);
+
+      // 運営が注文全体の返金を受け付けた状態から、実際の outbox 消費者と模擬決済を通す。
+      const outboxId = await db.transaction(async (tx) => {
+        await changeOrder(tx, orderId, "refund_pending");
+        const refundId = crypto.randomUUID(),
+          id = crypto.randomUUID();
+        await tx.insert(refunds).values({ id: refundId, paymentId, amountYen: 3000 });
+        await tx.insert(outbox).values({ id, topic: "refund", payload: { orderId, paymentId, refundId } });
+        return id;
+      });
+      await env.OUTBOX_QUEUE.send({ outboxId });
+      await expect
+        .poll(async () => await (await buyer(path)).json(), { timeout: 8000, interval: 300 })
+        .toMatchObject({ status: "refunded" });
+      for (const { id } of issued) {
+        expect(await (await buyer("/tickets/" + id)).json()).toMatchObject({ status: "void", qr: null });
+      }
+      const nextScan = { ...scan, scanId: crypto.randomUUID() };
+      expect(await (await sync([nextScan, scan])).json()).toEqual({
+        results: [
+          { scanId: nextScan.scanId, result: "void" },
+          { scanId: scan.scanId, result: "accepted" },
+        ],
+      });
     });
   },
   25000,
@@ -154,7 +152,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
     const secret = env.MOCK_WEBHOOK_SECRET;
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
       let unavailable = true;
-      const { buyer, holdId, performanceId, shard } = await fixture(db, (request) =>
+      const { buyer, holdId, performanceId, shard } = await orderFixture(db, (request) =>
         sendRequest(request, {
           ...env,
           MOCK_PAYMENT_OPTIONS: JSON.stringify({ unavailable, outcome: "processing", notificationLoss: 1 }),
@@ -235,7 +233,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
     if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
       let first = true;
-      const { buyer, holdId } = await fixture(db, (request) =>
+      const { buyer, holdId } = await orderFixture(db, (request) =>
         sendRequest(request, {
           ...env,
           MOCK_PAYMENT_OPTIONS: JSON.stringify(
@@ -282,7 +280,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
   async () => {
     if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
-      const { buyer, holdId, ticketTypeId, performanceId, shard } = await fixture(db, (request) =>
+      const { buyer, holdId, ticketTypeId, performanceId, shard } = await orderFixture(db, (request) =>
         sendRequest(request, {
           ...env,
           MOCK_PAYMENT_OPTIONS: JSON.stringify({ notificationLoss: 1 }),

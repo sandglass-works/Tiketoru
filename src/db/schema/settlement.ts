@@ -75,7 +75,12 @@ export const outbox = pgTable(
     createdAt: createdAt(),
     sentAt: instant("sent_at"),
   },
-  (t) => [index("outbox_order").on(sql`(${t.payload}->>'orderId')`)],
+  (t) => [
+    index("outbox_unsent")
+      .on(t.id)
+      .where(sql`${t.sentAt} is null`),
+    index("outbox_order").on(sql`(${t.payload}->>'orderId')`),
+  ],
 );
 
 export const auditLogs = pgTable("audit_logs", {

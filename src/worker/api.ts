@@ -1,3 +1,4 @@
+import type { PaymentMessage } from "../domain/settlement.ts";
 import type { QueueAccess } from "../domain/queue.ts";
 import type { Shopper } from "../domain/shopping.ts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
@@ -17,7 +18,7 @@ type CacheAccess = {
 export interface ApiBindings extends PaymentBindings {
   paymentService?: () => PaymentService;
   SETTLEMENT_QUEUES?: { payments: string; outbox: string };
-  PAYMENT_EVENTS?: { send(message: { eventId: string } | { paymentId: string }): Promise<unknown> };
+  PAYMENT_EVENTS?: { send(message: PaymentMessage): Promise<unknown> };
   OUTBOX_QUEUE?: { send(message: { outboxId: string }): Promise<unknown> };
   shoppingRuntime?: {
     shopper(name: string): Shopper;
