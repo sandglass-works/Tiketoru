@@ -61,3 +61,13 @@ it("同時枠は再起動をまたぎ、二重解放で増えず、期限で戻�
     ).toEqual(expect.any(String));
   });
 });
+
+it("Stripe は既定のバケット容量を1件とし、模擬の容量設定を引き継がない", async () => {
+  const stub = exports.ProviderGate.getByName("stripe");
+  const result = await runInDurableObject(stub, (_instance, state) => {
+    const gate = new ProviderGate(state, { PAYMENT_LIMITS: '{"capacity":5}', STRIPE_LIMITS: "{}" });
+    const until = now().getTime() + 5000;
+    return [gate.acquire(until), gate.acquire(until)];
+  });
+  expect(result).toEqual([expect.any(String), null]);
+});

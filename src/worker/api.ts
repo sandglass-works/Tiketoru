@@ -18,7 +18,7 @@ type CacheAccess = {
   put(key: string, response: Response): Promise<void>;
 };
 export interface ApiBindings extends PaymentBindings, MetricBindings {
-  paymentService?: () => PaymentService;
+  paymentService?: (name?: PaymentService["name"]) => PaymentService;
   SETTLEMENT_QUEUES?: { payments: string; outbox: string };
   PAYMENT_EVENTS?: { send(message: PaymentMessage): Promise<unknown> };
   OUTBOX_QUEUE?: { send(message: { outboxId: string }): Promise<unknown> };

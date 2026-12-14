@@ -63,6 +63,9 @@ it("決済・業務指標は環境を分け、本番では模擬決済を外し�
     }
     expect(worker.triggers).toContainEqual(expect.objectContaining({ schedule: "* * * * *" }));
     expect(worker.exports).toHaveProperty("ProviderGate");
+    const stripeEnabled = mode === "staging" || mode === "production";
+    expect(Object.hasOwn(worker.env, "STRIPE_SECRET_KEY")).toBe(stripeEnabled);
+    expect(Object.hasOwn(worker.env, "STRIPE_WEBHOOK_SECRET")).toBe(stripeEnabled);
     expect(worker.entrypoint.default).toBe(mode === "production" ? "production" : "mock");
     expect(Object.keys(worker.exports).includes("MockPayment")).toBe(mode !== "production");
     expect(

@@ -102,7 +102,7 @@ flowchart TB
 - **資源の ID**: Queues は名前で指すので ID が要らない。Hyperdrive の設定の ID は環境変数から読む（無ければデプロイを止める）。どれもリポジトリに書かない（[../public-repo.md](../public-repo.md)）。
 - **secret**（署名鍵・決済サービスの鍵）は `cf deploy --secrets-file` で新しい版と一緒に上げる。手元は gitignore したファイルに置く。
 
-### 模擬の決済を動かす
+### 決済を動かす
 
 `paymentProvider(env, ctx)` は作成・取り消し・問い合わせ・返金・通知の署名検証の入口。作成には `payments.id`、返金には `refunds.id` を渡す。DB のコミット後に呼び、作成応答を受け取れなければ同じ `payments.id` で問い合わせる。返金の応答を失ったときは同じ決済 ID と返金 ID で返金額を照合する。決済の応答と通知のどちらにも会員情報を含めない。
 
@@ -117,7 +117,15 @@ flowchart TB
 
 通知は DO の alarm から固定の `POST /api/webhooks/payments/mock` へ送る。`Mock-Signature` と生本文を決済口で検証する。再配送は同じイベント ID を使う。模擬の鍵は手元・テストでは起動時に生成し、staging では `MOCK_WEBHOOK_SECRET` を secret で渡す。
 
-`PAYMENT_LIMITS` は JSON で `perSecond`（既定20）、`capacity`（5）、`concurrent`（8）を指定できる。作成・取り消し・照会・返金は試行ごとに枠を取り、全試行で5秒まで。枠不足は503と `Retry-After`。結果不明は照合へ渡す。
+#### Stripe Checkout
+
+Stripe の決済口はホスト型 Checkout を使う。カードと日本円を指定し、注文の `nextAction` に支払い URL を返す。戻り先は設定したオリジンの注文状態 API。入金は `checkout.session.completed` の支払状態と円額で確認し、`checkout.session.expired` は取り消しとして受ける。署名と環境を検証してから必要な項目を保存する。
+
+ステージングで新規注文を Sandbox に接続するときは、設定の読み込み時に `PAYMENT_PROVIDER=stripe` と HTTPS の `STRIPE_RETURN_ORIGIN` を渡す。本番の新規注文は Stripe を使う。API 鍵 `STRIPE_SECRET_KEY` と通知鍵 `STRIPE_WEBHOOK_SECRET` は環境別の secret。照合・取り消し・返金には試行に保存した決済先を使う。実際の Sandbox 決済の確認手順と結果は #68 で扱う。
+
+`payments.provider_payment_id` は Checkout Session ID。作成応答を失ったら、試行時刻から注文期限付近までの Session 一覧を、1回に1ページずつ照会する。アプリの決済期限は Checkout の自動失効より早いため、期限処理から開いた Session を失効させる。返金は Session の PaymentIntent に対する全額返金。初回送信時刻から24時間を過ぎた再配送は読み取り照合に限る。
+
+Stripe の `STRIPE_LIMITS` は毎秒20・バケット容量1・同時8が初期値。SDK の各 HTTP 要求が同じ流量枠を使う。模擬決済の `PAYMENT_LIMITS` は JSON で `perSecond`（既定20）、`capacity`（5）、`concurrent`（8）を指定できる。作成・取り消し・照会・返金は試行ごとに枠を取り、全試行で5秒まで。枠不足は503と `Retry-After`。結果不明は照合へ渡す。
 
 ## いつでもデプロイできることの確かめ方
 

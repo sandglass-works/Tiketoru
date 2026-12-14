@@ -2,6 +2,8 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { beginCancel, ownedOrder, preparePayment } from "../db/orders.ts";
 import { markUncertain, observePayment, recordEvent } from "../db/payment-events.ts";
+import { PAYMENT_PROVIDERS } from "../domain/statuses.ts";
+import { isAllowed } from "../lib/collections.ts";
 import { now } from "../lib/time.ts";
 import { ApiError, database, problem, type ApiEnv } from "./api.ts";
 import { requireMember } from "./member.ts";
@@ -15,25 +17,25 @@ const holdId = z
     const parts = value.split(".");
     return parts.length === 2 && parts.every((part) => z.uuid().safeParse(part).success);
   });
-function service(c: Context<ApiEnv>) {
+function service(c: Context<ApiEnv>, name?: (typeof PAYMENT_PROVIDERS)[number]) {
   if (!c.env.paymentService) throw new ApiError("unavailable");
-  return c.env.paymentService();
+  return c.env.paymentService(name);
 }
 function orderId(c: Context<ApiEnv>) {
   return id(c.req.param("orderId"));
 }
 
 async function startPayment(c: Context<ApiEnv>, key: string, target: Parameters<typeof preparePayment>[4]) {
-  const provider = service(c);
-  const prepared = await database(c, (db) => preparePayment(db, c.get("member").id, key, provider.name, target));
+  const selected = service(c);
+  const prepared = await database(c, (db) => preparePayment(db, c.get("member").id, key, selected.name, target));
   if (typeof prepared === "string") return problem(prepared);
   if ("saved" in prepared) return restore(prepared.saved);
   const { order, payment } = prepared;
   const response = { orderId: order.id, paymentId: payment.id, expiresAt: order.expiresAt.toISOString() };
-  if (order.status === "pending_payment" && order.expiresAt <= now() && payment.status === "created")
-    return problem("order_conflict");
   if (order.status !== "pending_payment" || !["created", "requires_action"].includes(payment.status))
     return c.json(response, 201);
+  if (order.expiresAt <= now()) return problem("order_conflict");
+  const provider = selected.name === payment.provider ? selected : service(c, payment.provider);
   const result = await provider.create({ paymentId: payment.id, amountYen: payment.amountYen });
   if (result.kind === "unknown") await database(c, (db) => markUncertain(db, payment.id));
   else if (result.kind !== "payment") throw new ApiError("unavailable");
@@ -79,7 +81,7 @@ export const orderApi = new Hono<ApiEnv>()
     const { order, attempt } = current;
     if (!["pending_payment", "reconciling", "canceled"].includes(order.status)) throw new ApiError("order_conflict");
     if (attempt) {
-      const result = await service(c).cancel(attempt.id);
+      const result = await service(c, attempt.provider).cancel(attempt.id, attempt.amountYen);
       if (result.kind === "payment") {
         await database(c, (db) => observePayment(db, attempt.provider, result, true));
         if (result.status === "succeeded") {
@@ -93,9 +95,13 @@ export const orderApi = new Hono<ApiEnv>()
     return c.body(null, 202);
   })
   .post("/webhooks/payments/:provider", async (c) => {
-    const provider = service(c);
-    if (c.req.param("provider") !== provider.name) throw new ApiError("not_found");
+    const name = c.req.param("provider");
+    if (!isAllowed(PAYMENT_PROVIDERS, name) || (name === "stripe" && !c.env.STRIPE_MODE))
+      throw new ApiError("not_found");
+    const provider = service(c, name);
+    if (name !== provider.name) throw new ApiError("not_found");
     const event = await provider.verifyNotification(await c.req.text(), c.req.header(provider.signatureHeader) ?? null);
+    if (event === "ignored") return c.body(null, 204);
     if (!event) throw new ApiError("forbidden");
     const eventId = await database(c, (db) => recordEvent(db, provider.name, event));
     if (!c.env.PAYMENT_EVENTS) throw new ApiError("unavailable");

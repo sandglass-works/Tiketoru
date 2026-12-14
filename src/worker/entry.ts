@@ -8,7 +8,7 @@ import app from "./index.ts";
 function runtime(env: ApiBindings, ctx: ExecutionContext): ApiBindings {
   return {
     ...env,
-    paymentService: () => paymentProvider(env, ctx),
+    paymentService: (name) => paymentProvider(env, ctx, exports, name),
     shoppingRuntime: {
       shopper: (name) => exports.ShopperSession.getByName(name),
       cache: () => caches.open("seat-availability"),

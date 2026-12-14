@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 export interface PaymentBindings {
+  PAYMENT_PROVIDER?: string;
+  STRIPE_MODE?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_RETURN_ORIGIN?: string;
   MOCK_WEBHOOK_SECRET?: string;
   MOCK_PAYMENT_OPTIONS?: string;
 }
@@ -10,6 +15,8 @@ export const gateLimits = z.strictObject({
   capacity: z.int().positive().default(5),
   concurrent: z.int().positive().default(8),
 });
+
+export const stripeGateLimits = gateLimits.extend({ capacity: z.int().positive().default(1) });
 
 export const mockOptions = z.strictObject({
   outcome: z.enum(["succeeded", "failed", "processing"]).default("succeeded"),
