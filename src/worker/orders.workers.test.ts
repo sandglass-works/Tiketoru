@@ -1,3 +1,7 @@
+import { randomBytes } from "node:crypto";
+import { tokenHash } from "../db/member-auth.ts";
+import { publicKeys, verifyTicket } from "../domain/ticket-qr.ts";
+import { qrKeyPair } from "../../tests/lib/ticket-keys.ts";
 import { env, exports } from "cloudflare:workers";
 import { createExecutionContext, createMessageBatch, getQueueResult, waitOnExecutionContext } from "cloudflare:test";
 import { eq, sql } from "drizzle-orm";
@@ -49,11 +53,15 @@ async function sendRequest(request: Request, bindings: ApiBindings) {
 }
 
 it.skipIf(!inject("workerDatabaseUrl"))(
-  "会員の仮押さえから模擬決済の署名通知と Queues を通して2枚を発券する",
+  "会員の仮押さえから模擬決済・Queues で2枚を発券し、入場口で使用済みにする",
   async () => {
     if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
-      const { buyer, holdId, performanceId, ticketTypeId, shard } = await fixture(db);
+      const keyPair = await qrKeyPair();
+      const signing = { ...env, TICKET_KEYS: JSON.stringify([keyPair.private]) };
+      const { buyer, holdId, performanceId, ticketTypeId, shard } = await fixture(db, (request) =>
+        sendRequest(request, signing),
+      );
       const other = await member(db, (request) => exports.default.fetch(request));
       expect((await other("/orders", "POST", { holdId })).status).toBe(404);
       const key = crypto.randomUUID();
@@ -79,6 +87,30 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         .innerJoin(orderItems, eq(tickets.orderItemId, orderItems.id))
         .where(eq(orderItems.orderId, orderId));
       expect(issued).toHaveLength(2);
+      const [ticket] = issued;
+      if (!ticket) throw new Error("発券されたチケットが必要です");
+      const detail = "/tickets/" + ticket.id;
+      const { qr } = z.object({ qr: z.string() }).parse(await (await buyer(detail)).json());
+      const keys = publicKeys.parse(await (await buyer("/gate/keys")).json());
+      expect(await verifyTicket(keys, qr, performanceId)).toBe(ticket.id);
+      const deviceId = crypto.randomUUID(),
+        token = randomBytes(32).toString("base64url");
+      const scan = { qr, scanId: crypto.randomUUID(), scannedAt: now().toISOString() };
+      const origin = "https://example.com";
+      const sync = await sendRequest(
+        new Request(origin + "/api/gate/scans", {
+          method: "POST",
+          headers: {
+            Origin: origin,
+            Authorization: "Bearer " + deviceId + "." + token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ scans: [scan] }),
+        }),
+        { ...signing, GATE_DEVICES: JSON.stringify([{ deviceId, performanceId, hash: tokenHash(token) }]) },
+      );
+      expect(await sync.json()).toEqual({ results: [{ scanId: scan.scanId, result: "accepted" }] });
+      expect(await (await buyer(detail)).json()).toMatchObject({ status: "used", qr: null });
       expect(
         await db.select({ sold: ticketTypes.sold }).from(ticketTypes).where(eq(ticketTypes.id, ticketTypeId)),
       ).toEqual([{ sold: 2 }]);

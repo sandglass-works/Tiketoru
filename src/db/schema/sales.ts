@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { ORDER_STATUSES, TICKET_STATUSES } from "../../domain/statuses.ts";
+import { check, foreignKey, index, integer, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { ORDER_STATUSES, SCAN_RESULTS, TICKET_STATUSES } from "../../domain/statuses.ts";
 import { performanceSeats, performances, seats, ticketTypes } from "./catalog.ts";
-import { allowed, id, instant, ref } from "./columns.ts";
+import { allowed, createdAt, id, instant, ref } from "./columns.ts";
 import { users } from "./members.ts";
 
 export const orders = pgTable(
@@ -45,6 +45,7 @@ export const tickets = pgTable(
     status: text("status", { enum: TICKET_STATUSES }).notNull(),
   },
   (t) => [
+    index("tickets_owner").on(t.userId),
     allowed("ticket_status", t.status, TICKET_STATUSES),
     foreignKey({
       name: "ticket_performance_seat",
@@ -65,4 +66,22 @@ export const accountPurchases = pgTable(
     quantity: integer("quantity").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.performanceId] }), check("purchase_quantity", sql`${t.quantity} >= 0`)],
+);
+
+export const gateScans = pgTable(
+  "gate_scans",
+  {
+    deviceId: text("device_id").notNull(),
+    scanId: uuid("scan_id").notNull(),
+    requestHash: text("request_hash").notNull(),
+    ticketId: ref("ticket_id", () => tickets.id),
+    scannedAt: instant("scanned_at").notNull(),
+    receivedAt: createdAt(),
+    result: text("result", { enum: SCAN_RESULTS }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deviceId, t.scanId] }),
+    allowed("gate_scan_result", t.result, SCAN_RESULTS),
+    index("gate_scans_ticket").on(t.ticketId),
+  ],
 );
