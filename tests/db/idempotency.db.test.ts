@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { expect } from "vitest";
 import type { Transaction } from "../../src/db/connection.ts";
-import { runOnce } from "../../src/db/idempotency.ts";
+import { claimRequest, finishRequest, runOnce } from "../../src/db/idempotency.ts";
 import { outbox } from "../../src/db/schema/settlement.ts";
 import { dbTest } from "./fixture.ts";
 import { withPeer } from "./postgres.ts";
@@ -34,4 +34,24 @@ dbTest("同じ会員・キーへの同時要求では更新が1件になり、�
   });
   expect(await runOnce(client, userId, key, "changed", receipt)).toBeNull();
   expect((await db.query("SELECT FROM outbox WHERE topic='receipt'")).rowCount).toBe(1);
+});
+
+dbTest("RPC 受付後の中断を同じキーで再開し、並行した完了通知も最初の応答を返す", async ({ db }) => {
+  const userId = randomUUID(),
+    key = randomUUID();
+  await db.query("INSERT INTO users (id,email) VALUES ($1,$2)", [userId, "replay@example.com"]);
+  const connection = drizzle(db);
+  expect(await claimRequest(connection, userId, key, "first")).toBe("pending");
+  await withPeer(db, async (peer) => {
+    const other = drizzle(peer);
+    expect(await claimRequest(other, userId, key, "different")).toBe("conflict");
+    expect(await claimRequest(other, userId, key, "first")).toBe("pending");
+    const [one, two] = await Promise.all(
+      [connection, other].map((client, i) =>
+        finishRequest(client, userId, key, { status: 201, text: String(i), headers: { "content-type": "text/plain" } }),
+      ),
+    );
+    expect(one).toEqual(two);
+    expect(await claimRequest(other, userId, key, "first")).toEqual(one);
+  });
 });

@@ -1,3 +1,4 @@
+import type { Shopper } from "../domain/shopping.ts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -9,6 +10,15 @@ import { withDatabase, type Database } from "../db/connection.ts";
 import type { Member } from "../db/member-auth.ts";
 
 export interface ApiBindings extends PaymentBindings {
+  shoppingRuntime?: {
+    shopper(name: string): Shopper;
+    cache(): Promise<{
+      match(key: string): Promise<Response | undefined>;
+      put(key: string, response: Response): Promise<void>;
+    }>;
+  };
+  ADMISSION_KEYS?: string;
+  LOCAL_ADMISSION?: string;
   HYPERDRIVE?: { connectionString: string };
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   MAIL_MODE: string;
@@ -23,6 +33,11 @@ export interface ApiEnv {
 }
 
 const problems = {
+  not_admitted: [401, "購入を始めるには入場が必要です"],
+  seat_taken: [409, "選んだ席は先に押さえられました"],
+  sold_out: [409, "希望枚数を確保できません"],
+  limit_exceeded: [422, "この日程の購入上限を超えています"],
+  sale_paused: [503, "新しい購入の受付を一時停止しています"],
   invalid_input: [400, "入力を確認してください"],
   unauthenticated: [401, "ログインが必要です"],
   invalid_code: [401, "ログインコードを確認できません"],
@@ -45,14 +60,17 @@ export class ApiError extends Error {
   }
 }
 
-function problem(code: ProblemCode) {
+export function problem(code: ProblemCode, detail?: { unavailableSeats: string[]; availableSeats: string[] }) {
   const [status, title] = problems[code];
   const headers = new Headers({ "Content-Type": "application/problem+json", "Cache-Control": "private, no-store" });
   if (status === 429 || status === 503) headers.set("Retry-After", status === 429 ? "60" : "5");
-  return new Response(JSON.stringify({ type: "/problems/" + code.replaceAll("_", "-"), title, status, code }), {
-    status,
-    headers,
-  });
+  return new Response(
+    JSON.stringify({ type: "/problems/" + code.replaceAll("_", "-"), title, status, code, ...detail }),
+    {
+      status,
+      headers,
+    },
+  );
 }
 
 export function jsonInput<T>(schema: z.ZodType<T>) {

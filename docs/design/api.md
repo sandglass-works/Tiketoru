@@ -29,7 +29,7 @@
 セッションは発行から固定8時間。本人照会はセッションから得た会員の `id` と `email` を返し、ログアウトはその端末のセッションを失効させる。認証と本人情報の応答は `private, no-store`。認証済み API の上限は会員ごとに拠点あたり60回/60秒。
 
 状態変更では `Origin` の欠落・不一致は403、JSON 以外のメディア型は415。ログアウトは JSON の Content-Type を付け、本文は省略できる。
-ログイン前の2つの POST は冪等キーの対象外。認証済みの作成 POST は `memberCreate` に操作権限・入力スキーマ・更新処理を渡す。会員、UUID、対象、入力が同じなら最初に確定した応答を返す。DB の更新には渡されたトランザクションを使い、外部で副作用を起こす操作にも同じキーを渡す。
+ログイン前の2つの POST は冪等キーの対象外。認証済みの作成 POST は、DB の更新には `memberCreate`、在庫などの外部 RPC には `memberRpc` を使う。会員、UUID、対象、入力が同じなら最初に確定した応答を返す。DB の更新には渡されたトランザクションを使い、外部 RPC はキーの受付を保存して DB 接続を返し、呼び先でも同じキーを使う。応答の保存前に中断した場合は、呼び先から最初の結果を取り直す。
 
 ### 公演（キャッシュする）
 
@@ -64,14 +64,20 @@
 | `POST /api/performances/{performanceId}/holds` | 仮押さえ。指定席は `{ seats: [seatId…] }`、自由席は `{ ticketTypeId, quantity }` |
 | `DELETE /api/holds/{holdId}` | 仮押さえを手放す → 204 |
 
+開発・テストでは、ログインした会員が `POST /api/performances/{performanceId}/test-admission` に JSON の `{}` を送ると、入場 Cookie が発行される（204）。続いて `…/shopping` に `{}` と `Idempotency-Key` を送る。入場トークンは5分以内に1回消費でき、購入中の状態は10分間の無操作で切れる。新しい入場の一時停止中も購入中の会員は続けられる。
+
+`GET …/sections` は指定席の `sections: [{ sectionId, available }]` と自由席の `general: [{ ticketTypeId, available }]` を返す。`GET …/seats` の `availableSeats` は座席 ID の配列。入場を確認した後、会員情報を含まない空席の写しを拠点で1秒共有する。
+
+仮押さえは選択した全席または希望枚数を確保できたときに201を返す。期限は確保から10分。自由席の明細は1枚ごとに席種と単価を持つ。解放と後続の注文には返された `holdId` をそのまま使う。
+
 仮押さえの応答:
 
 ```json
 {
-  "holdId": "h_01JF…",
+  "holdId": "日程UUID.仮押さえUUID",
   "expiresAt": "2027-01-15T10:10:00Z",
   "items": [{ "seatId": "…", "ticketTypeId": "…", "priceYen": 9800 }],
-  "totalYen": 19600
+  "totalYen": 9800
 }
 ```
 
@@ -83,7 +89,8 @@
   "title": "選んだ席は先に押さえられました",
   "status": 409,
   "code": "seat_taken",
-  "unavailableSeats": ["…"]
+  "unavailableSeats": ["…"],
+  "availableSeats": ["…"]
 }
 ```
 

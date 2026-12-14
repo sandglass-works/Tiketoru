@@ -92,3 +92,15 @@ it("不整合な復元を途中で取り消し、以前の区画を丸ごと保�
   expect(await seats.available()).toEqual(["B"]);
   expect(await seats.commit("kept")).toBe(true);
 });
+
+it("取り合いに負けた席は相手が解放しても最初の要求の結果に残る", async () => {
+  const stub = await section();
+  await stub.hold(request("先の会員"), ["B"]);
+  const later = request("後の会員");
+  const result = await stub.trySeats(later, ["A", "B"]);
+  expect(result).toEqual({ state: "unavailable", unavailableSeats: ["B"] });
+  await stub.release("先の会員");
+  await evictDurableObject(stub);
+  expect(await stub.trySeats(later, ["A", "B"])).toEqual(result);
+  expect(await stub.available()).toEqual(["A", "B"]);
+});
