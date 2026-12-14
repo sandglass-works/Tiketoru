@@ -62,9 +62,9 @@
 | --- | --- |
 | `admitted` | 初めて待合室の入場枠を受け取った整理券1件 |
 | `held`・`seat_taken`・`sold_out` | 初めて結果が出た仮押さえ1件。順に成功、指定席の競合、自由席の在庫不足 |
-| `confirmed`・`refunded` | 確定した注文1件、完了した返金1件（#34 の返金完了時に接続） |
+| `confirmed`・`refunded` | 初めて確定した注文1件、完了日時を初めて保存した返金1件。発券済みの注文への追加入金を返した場合も、完了した返金を1件と数える |
 | `join_to_confirm_ms` | 仮押さえ元の整理券の参加から確定トランザクションの発券通知作成までのミリ秒。開始時刻を持たない既存の仮押さえは集計対象外 |
-| `unresolved_orders`・`inventory_mismatches` | 1回の照合で期限を5分超過した未決着注文の数、再確認しても残った指定席の差分の数（#34 の照合結果を接続） |
+| `unresolved_orders`・`inventory_mismatches` | 定期・手動の照合起動時に、期限を5分超過した未決着注文を全日程で数えた値。指定席は日程ごとに、再確認でも残った「DO のみ」「チケットのみ」「対応違い」の合計 |
 
 手元は `pnpm dev` の端末で `business_metric` を見る。待合室を通って仮押さえ・購入をすると、`admitted`、`held`、`confirmed` と `join_to_confirm_ms` が出る。同じ要求を再送しても初回の件数だけが出る。固定版のローカル束縛は点を保存しないので、開発・テストでは束縛へ渡した点をそのまま表示する。外部接続は不要。テスト用 DB があれば `VITEST_DB=1 pnpm exec vitest run --project workers src/worker/orders.workers.test.ts` で模擬決済から発券まで通し、確定の書き込み回数を検査できる（[DB の用意](../testing.md#実-db)）。
 
@@ -77,6 +77,8 @@ WHERE timestamp >= NOW() - INTERVAL '5' MINUTE
   AND blob1 IN ('admitted', 'held', 'seat_taken', 'sold_out', 'confirmed', 'refunded')
 GROUP BY second, blob1 ORDER BY second, blob1
 ```
+
+照合結果はその時点の件数を毎回記録する。未決着や差分が解消したら0件になる。同じ照合メッセージが再配送されても、監視する時間帯の `MAX(double1)` を指標別に見ると同じ異常を重ねて数えずに済む。
 
 ### 通知を出す条件
 

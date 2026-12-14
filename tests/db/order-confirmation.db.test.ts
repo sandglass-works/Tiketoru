@@ -129,7 +129,9 @@ dbTest("別の試行も遅れて成功したときは確認済みのチケット
   for (const message of pending) {
     const row = await notification(db, message.id);
     if (row?.topic === "refund") {
-      await finishRefund(db, row, "refund-" + row.refundId);
+      const complete = () => finishRefund(db, row, "refund-" + row.refundId);
+      expect(await complete()).toBe(true);
+      expect(await complete()).toBe(false);
       expect(await notification(db, message.id)).toBeNull();
     }
   }

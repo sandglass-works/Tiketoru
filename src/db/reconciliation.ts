@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import type { ScanKind } from "../domain/settlement.ts";
 import { now } from "../lib/time.ts";
 import type { Database } from "./connection.ts";
@@ -9,6 +9,15 @@ import { outbox } from "./schema/settlement.ts";
 
 export const PAGE_SIZE = 25;
 const nearDeadline = () => new Date(now().getTime() + 120_000);
+
+/** 期限を5分超過しても決着していない注文を、照合の起動ごとに数える。 */
+export function countUnresolvedOrders(db: Database) {
+  const cutoff = new Date(now().getTime() - 5 * 60_000);
+  return db.$count(
+    orders,
+    and(inArray(orders.status, ["pending_payment", "reconciling"]), lt(orders.expiresAt, cutoff)),
+  );
+}
 
 export function reviewPage(db: Database, kind: ScanKind, after?: string) {
   if (kind === "outbox")

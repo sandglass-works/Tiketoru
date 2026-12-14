@@ -9,6 +9,8 @@ import {
 } from "cloudflare:test";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, expect, inject, it, vi } from "vitest";
+import type { MetricBindings } from "../domain/metrics.ts";
+import { createSale } from "../../tests/db/sale.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { orderFixture, placeOrder, sendRequest } from "../../tests/workers/orders.ts";
 import { withDatabase } from "../db/connection.ts";
@@ -24,8 +26,10 @@ afterEach(() => vi.restoreAllMocks());
 function delivery(options: { outcome?: "processing"; loseResponse?: boolean } = {}) {
   const jobs: PaymentMessage[] = [],
     deliveries: { outboxId: string }[] = [];
+  const writeDataPoint = vi.fn<NonNullable<MetricBindings["BUSINESS_METRICS"]>["writeDataPoint"]>();
   const bindings = {
     ...env,
+    BUSINESS_METRICS: { writeDataPoint },
     MOCK_PAYMENT_OPTIONS: JSON.stringify({ notificationLoss: 1, ...options }),
     PAYMENT_EVENTS: { send: async (body: PaymentMessage) => jobs.push(body) },
     OUTBOX_QUEUE: { send: async (body: { outboxId: string }) => deliveries.push(body) },
@@ -57,6 +61,8 @@ function delivery(options: { outcome?: "processing"; loseResponse?: boolean } = 
     deliveries,
     scan,
     payment,
+    readings: (metric: string) =>
+      writeDataPoint.mock.calls.flatMap(([point]) => (point.blobs[0] === metric ? point.doubles : [])),
     notify: (id: string) => deliver(env.SETTLEMENT_QUEUES.outbox, { outboxId: id }),
   };
 }
@@ -147,7 +153,10 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         .where(sql`${outbox.payload}->>'refundId' = ${request.id}`);
       if (!row) throw new Error("返金の outbox 行が必要です");
       expect(queue.deliveries).toContainEqual({ outboxId: row.id });
+      expect(queue.readings("refunded")).toEqual([]);
       await Promise.all([queue.notify(row.id), queue.notify(row.id)]);
+      await queue.notify(row.id);
+      expect(queue.readings("refunded")).toEqual([1]);
       await vi.waitFor(
         async () => expect(await provider.status(paymentId, request.id)).toMatchObject({ ...input, kind: "refund" }),
         { interval: 150 },
@@ -164,4 +173,49 @@ it.skipIf(!inject("workerDatabaseUrl"))(
     });
   },
   20000,
+);
+
+it.skipIf(!inject("workerDatabaseUrl"))("照合の再配送でも期限を5分超過した未決着注文の実数を返す", async () => {
+  if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
+  const queue = delivery();
+  const sample = () => queue.payment({ operation: "reconcile" });
+  await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
+    const { orderId } = await createSale(db);
+    const target = eq(orders.id, orderId);
+    await db
+      .update(orders)
+      .set({ expiresAt: new Date(now().getTime() - 4 * 60_000) })
+      .where(target);
+    await sample();
+    await db
+      .update(orders)
+      .set({ expiresAt: new Date(now().getTime() - 6 * 60_000) })
+      .where(target);
+    await sample();
+    await db.update(orders).set({ status: "reconciling" }).where(target);
+    await sample();
+    await sample();
+    await queue.payment({ orderId });
+    await sample();
+    expect(queue.readings("unresolved_orders")).toEqual([0, 1, 1, 1, 0]);
+  });
+});
+
+it.skipIf(!inject("workerDatabaseUrl"))(
+  "指定席の照合は再配送時もその日程の差分を数え直し、復元後は0件を記録する",
+  async () => {
+    if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
+    const queue = delivery();
+    await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
+      const sale = await createSale(db);
+      const section = exports.SeatSection.getByName(inventoryName(sale.performanceId, sale.sectionId, 0));
+      const sample = () => queue.payment({ performanceId: sale.performanceId });
+      await section.restore([sale.seatId], [{ seatId: sale.seatId, holdId: sale.holdId, memberId: sale.userId }]);
+      await sample();
+      await sample();
+      await section.restore([sale.seatId], []);
+      await sample();
+      expect(queue.readings("inventory_mismatches")).toEqual([1, 1, 0]);
+    });
+  },
 );

@@ -32,11 +32,11 @@ export async function refundDelivery(db: Database, id: string, payload: unknown)
 type Refund = Awaited<ReturnType<typeof refundDelivery>>;
 
 export async function finishRefund(db: Database, row: Refund, providerRefundId: string) {
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const order = await lockOrder(tx, row.orderId);
     if (!order) throw new Error("返金する注文がありません");
     const completedAt = now();
-    await tx
+    const completed = await tx
       .update(refunds)
       .set({ providerRefundId, completedAt })
       .where(and(eq(refunds.id, row.refundId), isNull(refunds.completedAt)));
@@ -44,14 +44,15 @@ export async function finishRefund(db: Database, row: Refund, providerRefundId: 
       .update(outbox)
       .set({ sentAt: completedAt })
       .where(and(eq(outbox.id, row.id), isNull(outbox.sentAt)));
-    if (order.status !== "refund_pending") return;
+    const newlyCompleted = completed.rowCount === 1;
+    if (order.status !== "refund_pending") return newlyCompleted;
     const [pending] = await tx
       .select({ id: refunds.id })
       .from(refunds)
       .innerJoin(payments, eq(payments.id, refunds.paymentId))
       .where(and(eq(payments.orderId, row.orderId), isNull(refunds.completedAt)))
       .limit(1);
-    if (pending) return;
+    if (pending) return newlyCompleted;
     // 注文全体の返金と同じコミットで入場を無効にする。読取の受付履歴は端末への再応答に残す。
     const items = tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, row.orderId));
     await tx
@@ -59,5 +60,6 @@ export async function finishRefund(db: Database, row: Refund, providerRefundId: 
       .set({ status: "void" })
       .where(and(inArray(tickets.orderItemId, items), ne(tickets.status, "void")));
     await changeOrder(tx, row.orderId, "refunded");
+    return newlyCompleted;
   });
 }

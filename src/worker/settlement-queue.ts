@@ -35,7 +35,9 @@ export async function consumeMessage(env: ApiBindings, queue: string, body: unkn
       )
         throw new Error("返金の完了と金額を確認できません");
       const { providerRefundId } = receipt;
-      return db((database) => finishRefund(database, row, providerRefundId));
+      const newlyCompleted = await db((database) => finishRefund(database, row, providerRefundId));
+      if (newlyCompleted) recordMetric(env, "refunded");
+      return;
     }
     if (row.topic === "tickets-issued") {
       await env.shoppingRuntime
