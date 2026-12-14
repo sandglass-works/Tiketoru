@@ -282,6 +282,15 @@ export class ShopperSession extends DurableObject<MetricBindings> {
     }
   }
 
+  voidInventory(holdId: string) {
+    return this.enqueue(async () => {
+      const row = this.reservation(holdId);
+      if (!row || !(await changeSelection(JSON.parse(row.target) as Selection, holdId, row.part, "void")))
+        throw new Error("発券した席を解放できません");
+      this.sql.exec("UPDATE reservations SET active=0 WHERE holdId=?", holdId);
+    });
+  }
+
   async closeOrder(holdId: string) {
     await this.enqueue(async () => {
       const row = this.reservation(holdId);

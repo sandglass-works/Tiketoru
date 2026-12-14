@@ -7,7 +7,8 @@ import { isAllowed } from "../lib/collections.ts";
 import { now } from "../lib/time.ts";
 import { ApiError, database, problem, type ApiEnv } from "./api.ts";
 import { requireMember } from "./member.ts";
-import { memberRpc, restore } from "./member-create.ts";
+import { restore } from "./request-key.ts";
+import { memberRpc } from "./member-create.ts";
 import { id, session } from "./shopping.ts";
 
 const holdId = z

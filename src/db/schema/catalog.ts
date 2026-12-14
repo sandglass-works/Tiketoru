@@ -22,6 +22,7 @@ export const performances = pgTable(
     saleStartsAt: instant("sale_starts_at").notNull(),
     saleEndsAt: instant("sale_ends_at").notNull(),
     status: text("status", { enum: PERFORMANCE_STATUSES }).notNull(),
+    saleRevision: integer("sale_revision").default(0).notNull(),
     perAccountLimit: integer("per_account_limit").notNull(),
     admissionPerSecond: integer("admission_per_second").notNull(),
     maxActiveShoppers: integer("max_active_shoppers").notNull(),

@@ -93,11 +93,12 @@ it("残りが0なら売り切れ、席が戻れば再開し、運営による停
   await pool.hold({ holdId: "hold", memberId: "buyer", expiresAt: now().getTime() + 60000 }, 2);
   await tick();
   expect((await shard.snapshot())?.state).toBe("sold_out");
-  await coordinator.setStatus("paused");
+  await coordinator.setStatus("paused", 1);
   await pool.release("hold");
   await tick();
   expect((await shard.snapshot())?.state).toBe("paused");
-  await coordinator.setStatus("on_sale");
+  await coordinator.setStatus("on_sale", 2);
+  await coordinator.setStatus("paused", 1);
   expect((await shard.snapshot())?.state).toBe("waiting");
   await coordinator.setStatus("closed");
   expect((await shard.snapshot())?.state).toBe("closed");

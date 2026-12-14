@@ -12,12 +12,19 @@ export const permissions = {
 } as const;
 
 export type Permission = keyof typeof permissions;
+export const staffPermissions = ["registerPerformance", "pauseSales", "resumeSales", "refundOrder"] as const;
 const grants = {
   member: ["readSelf", "endSession", "shop"],
-  staff: ["registerPerformance", "pauseSales", "resumeSales", "refundOrder"],
+  staff: staffPermissions,
   gate: ["recordEntry"],
 } as const satisfies Record<string, readonly Permission[]>;
 
-export function can(actor: { role: keyof typeof grants }, permission: Permission): boolean {
-  return isAllowed<Permission>(grants[actor.role], permission);
+export function can(
+  actor: { role: keyof typeof grants; allowed?: readonly Permission[] },
+  permission: Permission,
+): boolean {
+  return (
+    isAllowed<Permission>(grants[actor.role], permission) &&
+    (actor.allowed === undefined || actor.allowed.includes(permission))
+  );
 }

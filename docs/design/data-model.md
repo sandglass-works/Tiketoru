@@ -115,7 +115,7 @@ erDiagram
   }
 ```
 
-ER 図に載せていない表: `events`・`venues`・`venue_sections`・`seats`（名前と並びだけ）、`refunds`、`payment_events`（決済サービスから届いた通知の生の記録）、`idempotency_keys`（API の冪等キー）、`outbox`（後続の処理へ渡す出口）、`audit_logs`（追記だけの監査ログ）、ログイン用の `login_challenges`・`sessions`。
+ER 図に載せていない表: `events`・`venues`・`venue_sections`・`seats`（名前と並びだけ）、`refunds`、`payment_events`（決済サービスから届いた通知の生の記録）、`idempotency_keys`（会員 API の冪等キー）、`staff_operation_requests`（運営スタッフ別の冪等応答と配信 ID）、`outbox`（後続の処理へ渡す出口）、`audit_logs`（追記だけの監査ログ）、ログイン用の `login_challenges`・`sessions`。
 
 ### 制約で守ること
 

@@ -53,13 +53,20 @@ export class QueueCoordinator extends DurableObject<Env> {
   }
 
   /** 運営操作の応答までに全区画へ停止・再開を反映する。 */
-  setStatus(status: Exclude<SaleStatus, "scheduled">) {
+  setStatus(status: Exclude<SaleStatus, "scheduled">, revision?: number) {
     return this.serialize(async () => {
       const config = this.settings();
-      if (status !== "closed" && (config.status === "closed" || now().getTime() >= config.ends))
+      if (revision !== undefined && revision <= (this.ctx.storage.kv.get<number>("saleRevision") ?? 0)) return;
+      if (
+        status !== "closed" &&
+        revision === undefined &&
+        (config.status === "closed" || now().getTime() >= config.ends)
+      )
         throw new Error("終了した日程の販売は再開できません");
       this.ctx.storage.kv.put("settings", { ...config, status });
       await this.tick();
+      // 全区画に届く前の失敗は、同じ版で再実行する。
+      if (revision !== undefined) this.ctx.storage.kv.put("saleRevision", revision);
     });
   }
 

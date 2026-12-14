@@ -1,6 +1,7 @@
 import { recordMetric } from "../domain/metrics.ts";
 import { z } from "zod";
-import { withDatabase, type Database } from "../db/connection.ts";
+import type { Database } from "../db/connection.ts";
+import { databaseForDelivery, deliverOperation } from "./operation-delivery.ts";
 import { paymentOrder, settle } from "../db/confirm.ts";
 import { notification, finishNotification } from "../db/outbox.ts";
 import { observePayment, readEvent } from "../db/payment-events.ts";
@@ -14,13 +15,16 @@ import { mailSender } from "./mail.ts";
 const outboxMessage = z.strictObject({ outboxId: z.uuid() });
 
 export async function consumeMessage(env: ApiBindings, queue: string, body: unknown) {
-  const connection = env.HYPERDRIVE?.connectionString;
-  if (!connection || !env.shoppingRuntime) throw new ApiError("unavailable");
-  const db = <T>(work: (database: Database) => Promise<T>) => withDatabase(connection, work);
+  if (!env.shoppingRuntime) throw new ApiError("unavailable");
+  const db = <T>(work: (database: Database) => Promise<T>) => databaseForDelivery(env, work);
   if (queue === env.SETTLEMENT_QUEUES?.outbox) {
     const { outboxId } = outboxMessage.parse(body);
     const row = await db((database) => notification(database, outboxId));
     if (!row) return;
+    if (row.topic === "sale-status" || row.topic === "void-inventory") {
+      await deliverOperation(env, row);
+      return;
+    }
     if (row.topic === "refund") {
       const provider = env.paymentService?.(row.provider);
       if (!provider || provider.name !== row.provider) throw new ApiError("unavailable");
@@ -35,8 +39,9 @@ export async function consumeMessage(env: ApiBindings, queue: string, body: unkn
       )
         throw new Error("返金の完了と金額を確認できません");
       const { providerRefundId } = receipt;
-      const newlyCompleted = await db((database) => finishRefund(database, row, providerRefundId));
+      const { newlyCompleted, deliveryId } = await db((database) => finishRefund(database, row, providerRefundId));
       if (newlyCompleted) recordMetric(env, "refunded");
+      if (deliveryId && env.OUTBOX_QUEUE) await env.OUTBOX_QUEUE.send({ outboxId: deliveryId });
       return;
     }
     if (row.topic === "tickets-issued") {

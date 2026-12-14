@@ -138,4 +138,24 @@
 
 ### 運営
 
-公演と席種の登録、販売の一時停止と再開、返金。運営の認証（Cloudflare Access の後ろに置く）と監査ログを伴う。詳しくは実装の段で決める（#36）。
+運営スタッフは同一オリジンから JSON を送る。すべての POST に UUID の `Idempotency-Key` が必要。同じスタッフ・キー・対象・入力の再送には最初の成功応答を返し、同じキーで対象や入力が違えば422。応答は `private, no-store`。
+
+| メソッドとパス | 権限 | 入力と成功応答 |
+| --- | --- | --- |
+| `POST /api/staff/events` | `registerPerformance` | `{ name }` → 201 `{ eventId }` |
+| `POST /api/staff/events/{eventId}/performances` | `registerPerformance` | 下の日程と席種を一括登録 → 201 `{ performanceId, ticketTypeIds }`（席種 ID は入力順） |
+| `POST /api/staff/performances/{performanceId}/pause` | `pauseSales` | `{ reason }` → 204。理由は `incident`（障害）または `performance_canceled`（公演中止） |
+| `POST /api/staff/performances/{performanceId}/resume` | `resumeSales` | `{}` → 204 |
+| `POST /api/staff/orders/{orderId}/refund` | `refundOrder` | `{ reason }` → 202 `{ refundId }`。理由は `performance_canceled`、`purchase_canceled`（購入取り消し）、`payment_error`（決済の問題）のいずれか |
+
+日程には `venue`（会場名）、`startsAt`（開演）、`saleStartsAt`、`saleEndsAt`（オフセット付き日時）、正の整数の `perAccountLimit`、`admissionPerSecond`、`maxActiveShoppers`、`ticketTypes` を渡す。販売開始は販売終了より前、販売終了は開演以前で、登録時点に販売期間が残っていること。各席種は `{ kind, priceYen, capacity }`。指定席（`reserved`）は席数から区画と座席を生成し、自由席（`general`）は定員を登録する。公演名と会場名は各200文字、日程あたり100席種・合計10万席まで。金額は0円以上の整数で、購入上限までの決済額が DB の整数に収まること。
+
+販売期間中の停止・再開は、全区画に反映してから204を返す。停止中も待合室に並べる。新しい入場と未消費の入場トークンでの購入開始を止め、すでに購入中の会員は決済・発券まで進める。状態に合わない操作や未反映の逆操作は409。反映の途中で503を受けたら同じキーで再送する。
+
+返金は発券に使った決済の全額を対象にする。受付時に注文が `confirmed` なら `refund_pending` にし、別キーの二重依頼は409。返金完了後は `refunded`、チケットは `void` となり、販売数・購入枚数を戻す。在庫の区画にも同じ仮押さえ ID で解放を配信する。受付済みの入場記録は保持する。運営の各操作は受付と同じトランザクションで `audit_logs` にスタッフ ID・操作・対象 ID・理由を追記する。
+
+#### 運営スタッフの認証
+
+公開環境では Access で `/api/staff/*` を保護する。Worker に発行元の HTTPS オリジン `STAFF_ACCESS_ISSUER`、対象アプリの `STAFF_ACCESS_AUDIENCE`、スタッフの権限表 `STAFF_GRANTS` を設定する。権限表は署名済みの `sub`（スタッフ UUID）をキー、上表の権限名の配列を値とする JSON。Worker は `Cf-Access-Jwt-Assertion` の署名、発行元、対象、期限、用途と本人を検証する。認証情報の欠落・不正は401、登録外の本人や操作権限不足は403。必須設定を欠いた環境では運営操作を受け付けない。[Access の JWT 検証](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
+
+開発・テストでは32バイトの乱数を base64url にしたトークンとスタッフ UUID を用意する。手元用の Worker secret `STAFF_LOCAL_AUTH` には `{ "staffId": "スタッフUUID", "hash": "トークン文字列の SHA-256（小文字の16進表記）" }`、`STAFF_GRANTS` にはその UUID の権限を設定する。要求に `Authorization: Bearer <トークン>`、同一オリジンの `Origin`、`Content-Type: application/json`、`Idempotency-Key` を付ける。
