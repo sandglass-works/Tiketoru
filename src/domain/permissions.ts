@@ -1,6 +1,7 @@
 import { isAllowed } from "../lib/collections.ts";
 
 export const permissions = {
+  shop: "席の選択と仮押さえ",
   readSelf: "本人照会",
   endSession: "現在のセッション終了",
   registerPerformance: "公演登録",
@@ -12,7 +13,7 @@ export const permissions = {
 
 export type Permission = keyof typeof permissions;
 const grants = {
-  member: ["readSelf", "endSession"],
+  member: ["readSelf", "endSession", "shop"],
   staff: ["registerPerformance", "pauseSales", "resumeSales", "refundOrder"],
   gate: ["recordEntry"],
 } as const satisfies Record<string, readonly Permission[]>;

@@ -3,7 +3,7 @@ import { can, permissions } from "./permissions.ts";
 
 it("会員・運営スタッフ・入場口の端末の操作を分離する", () => {
   const expected = {
-    member: ["readSelf", "endSession"],
+    member: ["readSelf", "endSession", "shop"],
     staff: ["registerPerformance", "pauseSales", "resumeSales", "refundOrder"],
     gate: ["recordEntry"],
   } as const;

@@ -57,17 +57,38 @@ export class SeatSection extends InventoryObject {
     }
   }
 
-  hold(request: HoldRequest, ids: string[]) {
+  async hold(request: HoldRequest, ids: string[]) {
+    return (await this.trySeats(request, ids)).state;
+  }
+
+  /** 競合した席は判定した瞬間に記録する。次の照会までに相手が解放しても理由を再現できる。 */
+  trySeats(request: HoldRequest, ids: string[]) {
     const target = seatTarget(ids);
     return this.transact((time) => {
-      const available = this.sql
-        .exec<{ n: number }>(
-          "SELECT COUNT(*) AS n FROM seats WHERE holdId IS NULL AND id IN (SELECT value FROM json_each(?))",
-          target,
-        )
-        .one().n;
-      return this.reserve(request, target, ids.length, available, time).state;
+      const free = new Set(
+        this.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM seats WHERE holdId IS NULL AND id IN (SELECT value FROM json_each(?))",
+            target,
+          )
+          .toArray()
+          .map((row) => row.id),
+      );
+      const { state } = this.reserve(request, target, ids.length, free.size, time);
+      if (state !== "unavailable") return { state, unavailableSeats: [] };
+      const key = "unavailable:" + request.holdId;
+      const previous = this.ctx.storage.kv.get<string[]>(key);
+      if (previous) return { state, unavailableSeats: previous };
+      const unavailableSeats = ids.filter((id) => !free.has(id));
+      this.ctx.storage.kv.put(key, unavailableSeats);
+      return { state, unavailableSeats };
     });
+  }
+
+  occupiedCount() {
+    return this.transact(
+      () => this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE holdId IS NOT NULL").one().n,
+    );
   }
 
   available() {
