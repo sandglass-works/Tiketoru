@@ -3,10 +3,12 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
+import type { PaymentBindings } from "../payments/settings.ts";
+import { PaymentUnavailable } from "../payments/provider.ts";
 import { withDatabase, type Database } from "../db/connection.ts";
 import type { Member } from "../db/member-auth.ts";
 
-export interface ApiBindings {
+export interface ApiBindings extends PaymentBindings {
   HYPERDRIVE?: { connectionString: string };
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   MAIL_MODE: string;
@@ -77,15 +79,12 @@ const sameOrigin: MiddlewareHandler<ApiEnv> = async (c, next) => {
 
 export function apiRouter() {
   const app = new Hono<ApiEnv>().basePath("/api");
-  app.onError((error) =>
-    problem(
-      error instanceof ApiError
-        ? error.code
-        : error instanceof HTTPException && error.status === 400
-          ? "invalid_input"
-          : "internal_error",
-    ),
-  );
+  app.onError((error) => {
+    if (error instanceof ApiError) return problem(error.code);
+    if (error instanceof PaymentUnavailable) return problem("unavailable");
+    if (error instanceof HTTPException && error.status === 400) return problem("invalid_input");
+    return problem("internal_error");
+  });
   app.notFound(() => problem("not_found"));
   app.use("*", sameOrigin, bodyLimit({ maxSize: 64 * 1024, onError: () => problem("too_large") }));
   return app;
