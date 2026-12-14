@@ -24,10 +24,13 @@ db_address=$(docker compose port postgres 5432)
 export PGPORT=${db_address##*:}
 export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgresql://tiketoru_app:unused@127.0.0.1:${PGPORT}/tiketoru"
 pnpm db:migrate
+pnpm db:seed
 pnpm dev
 ```
 
 `db:migrate` は所有者で接続し、ローカルのアプリ用ロールと表を用意する。Worker は `ENVIRONMENTS` の Hyperdrive 束縛でアプリ用ロールに接続する。`unused` はローカルの trust 認証で参照されない入力欄。実 DB テストは同じポートに対して `pnpm test:db` で実行できる。終わったら `pnpm dev:stop` と `docker compose stop` でこの作業場所のサービスを止める。
+
+`pnpm db:seed` は指定席50,000席（25区画）と自由席5,000枚のサンプル公演を作る。片方だけ作るときは `--kind reserved` または `--kind general` を付ける。再実行しても投入済みの公演や販売数は維持される。`GET /api/events` の公演 ID を `GET /api/events/{eventId}` に渡すと日程が分かり、その日程 ID で `GET /api/performances/{performanceId}` から会場・席種・価格を確認できる。
 
 スキーマを変更するときは `src/db/schema/` と区分値の `src/domain/statuses.ts` を編集し、`pnpm db:generate` で次の SQL を生成する。SQL の制約・権限・既存行への影響を読み、`pnpm db:migrate` と `pnpm test:db` で確かめる。適用済みの SQL を後から変えると検証済みの履歴を再現できなくなる。
 

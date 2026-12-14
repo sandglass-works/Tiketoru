@@ -1,4 +1,5 @@
-export const PERFORMANCE_STATUSES = ["draft", "scheduled", "on_sale", "paused", "closed"] as const;
+export const PUBLIC_PERFORMANCE_STATUSES = ["scheduled", "on_sale", "paused", "closed"] as const;
+export const PERFORMANCE_STATUSES = ["draft", ...PUBLIC_PERFORMANCE_STATUSES] as const;
 export const TICKET_KINDS = ["reserved", "general"] as const;
 export const ORDER_STATUSES = [
   "pending_payment",

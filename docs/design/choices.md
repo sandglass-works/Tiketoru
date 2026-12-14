@@ -53,6 +53,7 @@
 | Bot 検証 | `fetch` で Turnstile Siteverify を呼び、対応するホストと操作を照合する | 送信は固定 URL への1回の POST で、専用 SDK は不要 | #27 |
 | JST の暦日と現在時刻 | `Intl.DateTimeFormat`・`Date` | 日本時間への変換と日付境界の判定は標準機能で足りる | #26 |
 | スクリプトの引数 | `node:util` の `parseArgs`（`strict: true`）を `scripts/lib/args.ts` で包む | `process.argv.includes(...)` の手書き。知らないフラグを黙って捨てる | #1 |
+| サンプルの座席投入 | PostgreSQL の `generate_series` と `INSERT … RETURNING` | 座席の生成と日程への紐付けを DB 内で一括処理する | #28 |
 | 1ファイルの行数の数え方 | eslint 組み込みの `max-lines` を上限0で走らせて数を受け取る | 数え方を書き写すと、eslint の版が変わったときに食い違う | #5 |
 
 ## 自作を続けるもの

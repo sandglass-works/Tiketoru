@@ -39,6 +39,7 @@
     "wt:prune": "node scripts/worktree/cli.ts prune",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/db/migrate-local.ts",
+    "db:seed": "node scripts/db/seed-local.ts",
     "mcp:setup": "node scripts/browser/cli.ts setup",
     "mcp:reap": "node scripts/browser/cli.ts reap"
   },

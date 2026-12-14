@@ -39,6 +39,8 @@
 | `GET /api/events/{eventId}` | 公演と、その日程の一覧 |
 | `GET /api/performances/{performanceId}` | 日程・会場・席種・価格・販売の状態 |
 
+公演の3つの GET は、公開日程がある公演とその公開日程を返す。下書きだけの公演や下書きの日程を ID で指定すると 404。成功時は `Cache-Control: public, max-age=0, s-maxage=30` とし、販売状態の表示を共有キャッシュに30秒まで保持する。
+
 ### 待合室
 
 | メソッドとパス | 内容 |
