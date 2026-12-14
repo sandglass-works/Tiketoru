@@ -48,6 +48,7 @@
 
 | 分野 | 寄せた先 | 前の形 | 決めた記録 |
 | --- | --- | --- | --- |
+| 決済通知と outbox の再配送 | Cloudflare Queues の個別 ack・retry と DLQ | DB に残した行 ID を送り、処理を完了したメッセージから ack する。DB 記録後の投入失敗も同じ ID で再開できる | #33 |
 | 模擬決済の通知署名と再送 | Web Crypto の HMAC と `AbortSignal.timeout` | 生本文と時刻を検証する。p-retry でも受付の有無は判定できないため、未受付と確認できた一時失敗だけ同じキーで1回再送する。Stripe 公式 SDK の署名検証は #40 で扱う | #32 |
 | 待合室の乱択と境界の写し | Web Crypto の一様乱数・SHA-256、Workers Cache API | 順番と人数の計算は純関数にし、日程の共有情報を拠点で1秒保持する。署名には選定済みの jose を使う | #31 |
 | 仮押さえ・在庫の期限 | Durable Objects の SQLite・`transactionSync`・アラーム | 区画内の期限判定と更新を一緒に確定できる。分割間の自由席は移送 ID と移動元別の累計を保存する | #29 |

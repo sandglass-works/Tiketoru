@@ -12,7 +12,7 @@ import {
 } from "../domain/shopping.ts";
 import { shardName } from "../domain/queue.ts";
 import { now } from "../lib/time.ts";
-import { freeSeats, initializeSeats, releaseSelection, remaining, reserveSelection } from "./shopping-inventory.ts";
+import { freeSeats, initializeSeats, changeSelection, remaining, reserveSelection } from "./shopping-inventory.ts";
 
 type SavedHold = {
   holdId: string;
@@ -157,7 +157,7 @@ export class ShopperSession extends DurableObject {
         const quantity = selection.kind === "general" ? selection.quantity : selection.items.length;
         const active = this.sql
           .exec<{ holdId: string; quantity: number }>(
-            "SELECT holdId,quantity FROM reservations WHERE active=1 AND expiresAt>?",
+            "SELECT holdId,quantity FROM reservations WHERE active IN (3,4) OR (active IN (1,2) AND expiresAt>?)",
             time,
           )
           .toArray();
@@ -166,16 +166,21 @@ export class ShopperSession extends DurableObject {
           : !withinLimit(count, active, quantity)
             ? "limit_exceeded"
             : null;
-        this.sql.exec(
-          "INSERT INTO reservations(requestKey,holdId,expiresAt,quantity,target,outcome,active) VALUES(?,?,?,?,?,?,?)",
-          key,
-          performanceId + "." + crypto.randomUUID(),
-          time + HOLD_MS,
-          quantity,
-          JSON.stringify(selection),
-          denied ? JSON.stringify({ code: denied }) : null,
-          denied ? 0 : 1,
-        );
+        const holdId = performanceId + "." + crypto.randomUUID();
+        this.ctx.storage.transactionSync(() => {
+          const token = this.ctx.storage.kv.get<Admission>("queueAdmission");
+          if (!denied && token) this.ctx.storage.kv.put("admission:" + holdId, token.jti);
+          this.sql.exec(
+            "INSERT INTO reservations(requestKey,holdId,expiresAt,quantity,target,outcome,active) VALUES(?,?,?,?,?,?,?)",
+            key,
+            holdId,
+            time + HOLD_MS,
+            quantity,
+            JSON.stringify(selection),
+            denied ? JSON.stringify({ code: denied }) : null,
+            denied ? 0 : 1,
+          );
+        });
         row = this.byKey(key);
       }
       if (!row) throw new Error("仮押さえの受付記録が必要です");
@@ -202,14 +207,82 @@ export class ShopperSession extends DurableObject {
     });
   }
 
+  private reservation(holdId: string) {
+    return this.sql.exec<SavedHold>("SELECT * FROM reservations WHERE holdId=?", holdId).toArray()[0];
+  }
+
+  // active は 0=解放済み、1=仮押さえ、2=決済中、3=在庫確定を開始、4=発券済み。既存の 0/1 の行も読める。
+  checkout(holdId: string) {
+    return this.enqueue(async () => {
+      const row = this.reservation(holdId);
+      if (!row?.outcome || !row.active) return null;
+      const held = JSON.parse(row.outcome) as HoldOutcome;
+      if (held.code !== "held") return null;
+      const until = Date.parse(held.expiresAt) + HOLD_MS;
+      if (row.active < 3) {
+        // 応答を失っても延長済みの枚数を数える。各区画は同じ期限で再実行できる。
+        this.sql.exec("UPDATE reservations SET active=2,expiresAt=? WHERE holdId=?", until, holdId);
+        if (!(await changeSelection(JSON.parse(row.target) as Selection, holdId, row.part, until))) {
+          await this.releaseRow(row);
+          return null;
+        }
+      }
+      return { ...held, expiresAt: new Date(until).toISOString() };
+    });
+  }
+
+  commit(holdId: string) {
+    return this.enqueue(async () => {
+      const row = this.reservation(holdId);
+      if (!row || row.active < 2) return false;
+      // 外部 RPC の前に記録する。期限を過ぎて再開しても売れた分を上限から落とさない。
+      this.sql.exec("UPDATE reservations SET active=3 WHERE holdId=?", holdId);
+      return changeSelection(JSON.parse(row.target) as Selection, holdId, row.part, "commit");
+    });
+  }
+
+  private async releaseRow(row: SavedHold) {
+    await changeSelection(JSON.parse(row.target) as Selection, row.holdId, row.part, "release");
+    this.sql.exec("UPDATE reservations SET active=0 WHERE holdId=?", row.holdId);
+  }
+
+  ticketsIssued(holdId: string, notificationId: string) {
+    return this.enqueue(() =>
+      this.ctx.storage.transactionSync(() => {
+        const key = "issued:" + notificationId;
+        if (this.ctx.storage.kv.get(key) === holdId) return;
+        const row = this.reservation(holdId);
+        if (!row) throw new Error("発券通知に対応する仮押さえが必要です");
+        // 返金後に届いた通知で購入枠を復活させない。確定前に読まれた DB 枚数も withinLimit で補う。
+        this.sql.exec("UPDATE reservations SET active=4 WHERE holdId=? AND active=3", holdId);
+        this.ctx.storage.kv.put(key, holdId);
+      }),
+    );
+  }
+
+  async finishOrder(holdId: string) {
+    const key = "admission:" + holdId;
+    // 導入前の仮押さえは入場元を特定できないため、枠の返却は元の無操作期限に任せる。
+    const jti = this.ctx.storage.kv.get<string>(key);
+    if (jti) {
+      await this.finish(jti);
+      this.ctx.storage.kv.delete(key);
+    }
+  }
+
+  async closeOrder(holdId: string) {
+    await this.enqueue(async () => {
+      const row = this.reservation(holdId);
+      if (row?.active) await this.releaseRow(row);
+    });
+    await this.finishOrder(holdId);
+  }
+
   release(holdId: string) {
     return this.enqueue(async () => {
-      const row = this.sql.exec<SavedHold>("SELECT * FROM reservations WHERE holdId=?", holdId).toArray()[0];
-      if (!row?.outcome || (JSON.parse(row.outcome) as HoldOutcome).code !== "held") return false;
-      if (row.active) {
-        await releaseSelection(JSON.parse(row.target) as Selection, holdId, row.part);
-        this.sql.exec("UPDATE reservations SET active=0 WHERE holdId=?", holdId);
-      }
+      const row = this.reservation(holdId);
+      if (!row?.outcome || row.active > 1 || (JSON.parse(row.outcome) as HoldOutcome).code !== "held") return false;
+      if (row.active) await this.releaseRow(row);
       return true;
     });
   }

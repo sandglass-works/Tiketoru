@@ -5,7 +5,7 @@
  * Worker の名前を環境ごとに変え、本番とステージングが同じ Worker を上書きしないようにする。
  * アカウント ID・資源の ID はここに書かない（環境変数で渡す。docs/public-repo.md）。
  */
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { randomBytes } from "node:crypto";
 import { LOCAL_DATABASE } from "./scripts/db/settings.ts";
 import * as entrypoint from "./src/worker/entry.ts" with { type: "cf-worker" };
@@ -50,6 +50,8 @@ export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
   const local = "localDatabase" in environment;
   const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
+  const paymentName = environment.workerName + "-payment-events";
+  const outboxName = environment.workerName + "-outbox";
   const sharedExports = {
     ProviderGate: exports.durableObject({ storage: "sqlite" }),
     QueueShard: exports.durableObject({ storage: "sqlite" }),
@@ -68,7 +70,13 @@ export default defineConfig(({ mode }) => {
             exports: { ...sharedExports, MockPayment: exports.durableObject({ storage: "sqlite" }) },
           }
         : { entrypoint, exports: sharedExports }),
+      triggers: [paymentName, outboxName].map((name) =>
+        triggers.queue({ name, deadLetterQueue: name + "-dlq", maxRetries: 10, maxBatchTimeout: 1 }),
+      ),
       env: {
+        SETTLEMENT_QUEUES: bindings.json({ payments: paymentName, outbox: outboxName }),
+        PAYMENT_EVENTS: bindings.queue<{ eventId: string } | { paymentId: string }>({ name: paymentName }),
+        OUTBOX_QUEUE: bindings.queue<{ outboxId: string }>({ name: outboxName }),
         ADMISSION_KEYS: local
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))
           : bindings.secret(),

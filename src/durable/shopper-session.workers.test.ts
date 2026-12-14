@@ -35,6 +35,7 @@ async function fixture() {
   const hold = (key: string) => shopper.hold(key, performance, member, selection, [], count);
   return {
     shopper,
+    shard,
     token,
     performance,
     member,
@@ -173,4 +174,75 @@ it("区画で消費して購入記録を保存する前に中断しても、同�
   expect(await shopper.started(key)).toBe(new Date(until).toISOString());
   expect(await shopper.visit()).toBe(true);
   expect((await shard.report()).occupied).toBe(1);
+});
+
+it("同一の期限まで延長し、決済中の解放を防ぎ、在庫確定直後の再起動から成功を再取得できる", async () => {
+  const { shopper, start, hold, pool } = await fixture();
+  await start();
+  const held = await hold("order");
+  if (held.code !== "held") throw new Error("仮押さえが必要です");
+  const first = await shopper.checkout(held.holdId);
+  expect(Date.parse(first?.expiresAt ?? "") - Date.parse(held.expiresAt)).toBe(600000);
+  expect(await shopper.checkout(held.holdId)).toEqual(first);
+  expect(await shopper.release(held.holdId)).toBe(false);
+  expect(await shopper.commit(held.holdId)).toBe(true);
+  await evictDurableObject(shopper);
+  expect(await shopper.commit(held.holdId)).toBe(true);
+  expect((await pool.counts()).sold).toBe(2);
+  expect((await hold("another")).code).toBe("limit_exceeded");
+});
+
+it("複数区画の一部が期限切れなら再配送でも確定を失敗にし、確定済みの区画を追跡できる", async () => {
+  const { shopper, performance, member, start } = await fixture();
+  const blocks = ["a", "b"].map((id) => ({ name: inventoryName(performance, id, 0), seatIds: [id] }));
+  const target: Selection = {
+    kind: "reserved",
+    blocks,
+    items: ["a", "b"].map((seatId) => ({ seatId, ticketTypeId: "type", priceYen: 1000 })),
+  };
+  await start();
+  const held = await shopper.hold("order", performance, member, target, blocks, {
+    quantity: 0,
+    confirmedIds: [],
+    limit: 2,
+  });
+  if (held.code !== "held") throw new Error("仮押さえが必要です");
+  await shopper.checkout(held.holdId);
+  const stub = (id: string) => exports.SeatSection.getByName(inventoryName(performance, id, 0));
+  await runInDurableObject(stub("b"), (_, ctx) => {
+    ctx.storage.sql.exec("UPDATE holds SET expiresAt=0 WHERE holdId=?", held.holdId);
+  });
+  for (let i = 0; i < 2; i++) expect(await shopper.commit(held.holdId)).toBe(false);
+  await shopper.closeOrder(held.holdId);
+  expect(await stub("a").sold()).toMatchObject([{ holdId: held.holdId, seatId: "a" }]);
+  expect(await stub("b").available()).toEqual(["b"]);
+});
+
+it("再入場後に前の注文が決着しても新しい購入枠を保ち、今回の注文だけが返却できる", async () => {
+  const { shopper, shard, token, start, hold } = await fixture();
+  await start();
+  const old = await hold("old");
+  if (old.code !== "held") throw new Error("以前の購入の仮押さえが必要です");
+  await shopper.checkout(old.holdId);
+  // 以前の購入の無操作期限を過ぎ、区画が同じ会員に次の入場を許した状態。
+  const next = { ...token, jti: crypto.randomUUID() };
+  await runInDurableObject(shard, (_, ctx) => {
+    ctx.storage.sql.exec(
+      "UPDATE entries SET phase='admitted',jti=?,until=? WHERE member=?",
+      next.jti,
+      next.expiresAt,
+      next.member,
+    );
+  });
+  expect((await shopper.start("next", next, false)).code).toBe("started");
+  await evictDurableObject(shopper);
+  await shopper.closeOrder(old.holdId);
+  const current = await hold("current");
+  if (current.code !== "held") throw new Error("再入場後の仮押さえが必要です");
+  await shopper.finishOrder(old.holdId);
+  expect((await shard.report()).occupied).toBe(1);
+  await shopper.finishOrder(current.holdId);
+  await shopper.finishOrder(current.holdId);
+  expect((await shard.report()).occupied).toBe(0);
+  expect(await shopper.visit()).toBe(false);
 });

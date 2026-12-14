@@ -32,7 +32,7 @@ async function storable(response: Response): Promise<StoredResponse> {
   };
 }
 
-function restore(result: StoredResponse) {
+export function restore(result: StoredResponse) {
   return new Response(result.text, { status: result.status, headers: result.headers });
 }
 

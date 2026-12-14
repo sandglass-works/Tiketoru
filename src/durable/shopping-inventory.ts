@@ -46,14 +46,23 @@ export async function remaining(performanceId: string, groups: SectionSize[], ty
   return { sections, general };
 }
 
-export async function releaseSelection(selection: Selection, holdId: string, part: number | null) {
-  if (selection.kind === "reserved") {
-    for (const block of selection.blocks) await section(block.name).release(holdId);
-  } else {
-    if (part === null) throw new Error("自由席の仮押さえ先が必要です");
-    const name = inventoryName(selection.performanceId, selection.ticketTypeId, part);
-    await exports.StockPool.getByName(name).release(holdId);
+function inventoryFor(selection: Selection, part: number | null) {
+  if (selection.kind === "reserved") return selection.blocks.map((block) => section(block.name));
+  if (part === null) throw new Error("自由席の仮押さえ先が必要です");
+  return [exports.StockPool.getByName(inventoryName(selection.performanceId, selection.ticketTypeId, part))];
+}
+
+export async function changeSelection(
+  selection: Selection,
+  holdId: string,
+  part: number | null,
+  action: "commit" | "release" | number,
+) {
+  for (const stub of inventoryFor(selection, part)) {
+    if (action === "release") await stub.release(holdId);
+    else if (!(await (action === "commit" ? stub.commit(holdId) : stub.extend(holdId, action)))) return false;
   }
+  return true;
 }
 
 export async function reserveSelection(
@@ -87,7 +96,7 @@ export async function reserveSelection(
     }
   }
   if (rejected) {
-    await releaseSelection(selection, request.holdId, null);
+    await changeSelection(selection, request.holdId, null, "release");
     const availableSeats = await freeSeats(selection.blocks.map((b) => b.name));
     const available = new Set(availableSeats);
     const unavailableSeats = new Set([

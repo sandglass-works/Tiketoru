@@ -1,20 +1,19 @@
 import { idempotencyKeys } from "../db/schema/settlement.ts";
 import { decodeJwt } from "jose";
 import { compareRank } from "../domain/queue.ts";
-import entry from "./entry.ts";
+import { enter, member, siteverify } from "../../tests/workers/shopping.ts";
 import { now } from "../lib/time.ts";
 import { env, exports } from "cloudflare:workers";
-import { createExecutionContext, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { and, eq } from "drizzle-orm";
 import { afterEach, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
 import type {} from "../../tests/db/worker-context.ts";
 import { withDatabase, type Database } from "../db/connection.ts";
-import { issueCode, exchangeCode, revokeSession } from "../db/member-auth.ts";
+import { revokeSession } from "../db/member-auth.ts";
 import { performances, ticketTypes } from "../db/schema/catalog.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { issueAdmission, readAdmission } from "./admission.ts";
-import { SESSION_COOKIE } from "./member.ts";
 
 const receipt = z.object({
   holdId: z.string(),
@@ -55,52 +54,7 @@ async function generalSample(db: Database) {
   return sample;
 }
 
-async function member(db: Database) {
-  const email = crypto.randomUUID() + "@example.com",
-    secret = crypto.randomUUID();
-  const code = await issueCode(db, email, secret);
-  if (!code) throw new Error("ログインコードが必要です");
-  const logged = await exchangeCode(db, email, code, secret);
-  if (!logged) throw new Error("ログインが必要です");
-  let cookie = SESSION_COOKIE + "=" + logged.token;
-  const visit = async (path: string, method = "GET", body?: unknown, key: string = crypto.randomUUID()) => {
-    const origin = "https://example.com";
-    const res = await entry.fetch(
-      new Request(origin + "/api" + path, {
-        method,
-        headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json", "Idempotency-Key": key },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-      env,
-      createExecutionContext(),
-    );
-    const pair = res.headers.get("Set-Cookie")?.split(";")[0];
-    if (pair)
-      cookie = [...cookie.split("; ").filter((value) => value.split("=")[0] !== pair.split("=")[0]), pair].join("; ");
-    return res;
-  };
-  return Object.assign(visit, { id: logged.member.id, token: logged.token, cookie: () => cookie });
-}
-
 afterEach(() => vi.restoreAllMocks());
-function siteverify() {
-  return vi
-    .spyOn(globalThis, "fetch")
-    .mockImplementation(async () => Response.json({ success: true, hostname: "example.com" }));
-}
-async function tick(performance: string) {
-  await runInDurableObject(exports.QueueCoordinator.getByName(performance), (instance) => instance.alarm());
-}
-async function enter(visit: Awaited<ReturnType<typeof member>>, performance: string) {
-  const path = "/performances/" + performance + "/queue";
-  expect((await visit(path, "POST", { turnstileToken: "dummy" })).status).toBe(201);
-  await tick(performance);
-  await vi.waitFor(async () => expect(await (await visit(path)).json()).toMatchObject({ state: "admitted" }), {
-    timeout: 4500,
-    interval: 250,
-  });
-}
-
 it.skipIf(!inject("workerDatabaseUrl"))(
   "投入済みの指定席を入場後に仮押さえし、競合・再送・期限切れ・本人の解放を API で確かめる",
   async () => {

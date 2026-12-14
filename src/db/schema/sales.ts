@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { ORDER_STATUSES, TICKET_STATUSES } from "../../domain/statuses.ts";
 import { performanceSeats, performances, seats, ticketTypes } from "./catalog.ts";
 import { allowed, id, instant, ref } from "./columns.ts";
@@ -29,7 +29,7 @@ export const orderItems = pgTable(
     seatId: ref("seat_id", () => seats.id),
     priceYen: integer("price_yen").notNull(),
   },
-  (t) => [check("item_price", sql`${t.priceYen} >= 0`)],
+  (t) => [index("order_items_order").on(t.orderId), check("item_price", sql`${t.priceYen} >= 0`)],
 );
 
 export const tickets = pgTable(

@@ -18,6 +18,7 @@
     "cloudflare.config.ts",
     "src/**/*.workers.test.ts",
     "tests/browser",
+    "tests/workers",
     "tests/**/*.test.tsx"
   ]
 }
