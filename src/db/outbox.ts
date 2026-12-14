@@ -4,6 +4,7 @@ import { notificationTopics } from "../domain/settlement.ts";
 import { now } from "../lib/time.ts";
 import type { Database } from "./connection.ts";
 import { users } from "./schema/members.ts";
+import { refundDelivery } from "./refunds.ts";
 import { orders } from "./schema/sales.ts";
 import { auditLogs, outbox } from "./schema/settlement.ts";
 
@@ -11,6 +12,7 @@ export async function notification(db: Database, id: string) {
   const [row] = await db.select().from(outbox).where(eq(outbox.id, id));
   if (!row) throw new Error("配信する outbox 行がありません");
   if (row.sentAt !== null) return null;
+  if (row.topic === "refund") return refundDelivery(db, row.id, row.payload);
   const topic = z.enum(notificationTopics).parse(row.topic);
   const { orderId } = z.object({ orderId: z.uuid() }).parse(row.payload);
   const [recipient] = await db
@@ -24,7 +26,7 @@ export async function notification(db: Database, id: string) {
 
 export async function finishNotification(
   db: Database,
-  row: NonNullable<Awaited<ReturnType<typeof notification>>>,
+  row: Exclude<Awaited<ReturnType<typeof notification>>, null | { topic: "refund" }>,
   send: (recipient: string, key: string) => void,
 ) {
   await db.transaction(async (tx) => {

@@ -1,12 +1,6 @@
 import { MAX_SECTION_SEATS } from "../domain/inventory-layout.ts";
-import type { HoldRecord, HoldRequest, HoldState } from "../domain/inventory.ts";
+import type { HoldRecord, HoldRequest, HoldState, SoldSeat } from "../domain/inventory.ts";
 import { InventoryObject } from "./inventory-object.ts";
-
-interface SoldSeat {
-  seatId: string;
-  memberId: string;
-  holdId: string;
-}
 
 function seatTarget(ids: readonly string[]) {
   if (ids.length === 0 || ids.length > MAX_SECTION_SEATS || new Set(ids).size !== ids.length || ids.includes("")) {

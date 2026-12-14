@@ -32,6 +32,7 @@ it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛�
         maxRetries: 10,
       });
     }
+    expect(worker.triggers).toContainEqual(expect.objectContaining({ schedule: "* * * * *" }));
     expect(worker.exports).toHaveProperty("ProviderGate");
     expect(worker.entrypoint.default).toBe(mode === "production" ? "production" : "mock");
     expect(Object.keys(worker.exports).includes("MockPayment")).toBe(mode !== "production");

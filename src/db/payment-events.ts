@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { paymentSources } from "../domain/settlement.ts";
 import { notificationSchema, type PaymentNotification } from "../payments/provider.ts";
 import type { Database } from "./connection.ts";
-import { changeOrder, lockOrder } from "./orders.ts";
+import { activeAttempts, changeOrder, lockOrder } from "./orders.ts";
 import { payments, paymentEvents } from "./schema/settlement.ts";
 
 type ProviderName = typeof payments.$inferSelect.provider;
@@ -49,7 +49,11 @@ export async function observePayment(db: Database, provider: ProviderName, resul
       .update(payments)
       .set({ status: result.status, providerPaymentId: result.providerPaymentId })
       .where(and(eq(payments.id, current.id), inArray(payments.status, [result.status, ...sources])));
-    if (cancel && (result.status === "failed" || result.status === "canceled") && current.status !== "succeeded")
+    if (
+      cancel &&
+      (result.status === "failed" || result.status === "canceled") &&
+      !(await activeAttempts(tx, order.id)).length
+    )
       await changeOrder(tx, order.id, "canceled");
     return order;
   });

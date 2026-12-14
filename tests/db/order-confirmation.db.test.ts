@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Client } from "pg";
 import { expect } from "vitest";
 import { observePayment, recordEvent } from "../../src/db/payment-events.ts";
+import { finishRefund } from "../../src/db/refunds.ts";
 import { settle } from "../../src/db/confirm.ts";
 import { notification, finishNotification } from "../../src/db/outbox.ts";
 import { accountPurchases, orders, tickets } from "../../src/db/schema/sales.ts";
@@ -65,7 +66,7 @@ dbTest("重複・逆順の通知と確定の再配送でも、購入枚数と後
   };
   for (const row of completed.pending) {
     const target = await notification(db, row.id);
-    if (!target) throw new Error("配信待ちの行が必要です");
+    if (!target || target.topic === "refund") throw new Error("配信待ちの行が必要です");
     await finishNotification(db, target, send);
     await finishNotification(db, target, send);
   }
@@ -124,7 +125,17 @@ dbTest("別の試行も遅れて成功したときは確認済みのチケット
     .insert(payments)
     .values({ id, orderId, provider: "mock", idempotencyKey: id, amountYen: 1000, status: "succeeded" });
   for (let i = 0; i < 2; i++) expect((await settle(db, id, true)).status).toBe("confirmed");
-  expect(await items()).toHaveLength(1);
+  const { pending } = await settle(db, id, true);
+  for (const message of pending) {
+    const row = await notification(db, message.id);
+    if (row?.topic === "refund") {
+      await finishRefund(db, row, "refund-" + row.refundId);
+      expect(await notification(db, message.id)).toBeNull();
+    }
+  }
+  expect((await db.select().from(orders).where(eq(orders.id, orderId)))[0]?.status).toBe("confirmed");
+  expect((await db.select().from(refunds).where(eq(refunds.paymentId, id)))[0]?.completedAt).toBeInstanceOf(Date);
+  expect(await items()).toMatchObject([{ status: "valid" }]);
   expect(await db.select().from(refunds).where(eq(refunds.paymentId, id))).toHaveLength(1);
   expect(await db.select().from(refunds).where(eq(refunds.paymentId, success.paymentId))).toHaveLength(0);
 });

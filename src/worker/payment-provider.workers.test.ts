@@ -87,6 +87,15 @@ it("拒否は確定した失敗となり、処理中だけ取り消せる。同�
   }
 });
 
+it("照会で見つからない試行も金額付きの取り消しを先に記録すれば後着の作成で課金されない", async () => {
+  const { provider, finish } = setup({ notificationLoss: 1 });
+  const input = purchase();
+  expect(await provider.status(input.paymentId)).toMatchObject({ reason: "not_found" });
+  expect(await provider.cancel(input.paymentId, input.amountYen)).toMatchObject({ ...input, status: "canceled" });
+  expect(await provider.create(input)).toMatchObject({ ...input, status: "canceled" });
+  await finish();
+});
+
 it("同じ返金 ID の並行要求は1回分、金額違い・決済違い・累計超過は拒否する", async () => {
   const { provider, finish } = setup({ notificationLoss: 1 });
   const input = purchase();

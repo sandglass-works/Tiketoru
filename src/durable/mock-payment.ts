@@ -60,7 +60,9 @@ export class MockPayment extends DurableObject<{ MOCK_WEBHOOK_SECRET?: string }>
     // 受付・初回の応答・通知の予約を一度に保存する。
     return storage.transaction(async (tx) => {
       let payment: Payment;
-      if (command.operation === "create") {
+      const existing = await tx.get<Payment>("payment");
+      if (command.operation === "create" || !existing) {
+        if (command.amountYen === undefined) return missing;
         const receipt = await tx.get<Payment>("receipt");
         if (receipt) return receipt.amountYen === command.amountYen ? receipt : conflict;
         payment = {
@@ -68,12 +70,11 @@ export class MockPayment extends DurableObject<{ MOCK_WEBHOOK_SECRET?: string }>
           paymentId: command.paymentId,
           providerPaymentId: "mock-" + command.paymentId,
           amountYen: command.amountYen,
-          status: options.outcome,
+          status: command.operation === "cancel" ? "canceled" : options.outcome,
         };
         await tx.put("receipt", payment);
       } else {
-        const existing = await tx.get<Payment>("payment");
-        if (!existing) return missing;
+        if (command.amountYen !== undefined && command.amountYen !== existing.amountYen) return conflict;
         if (existing.status !== "processing") return existing;
         payment = { ...existing, status: "canceled" };
       }

@@ -11,7 +11,7 @@ const purchase = reference.extend({ amountYen });
 const reimbursement = purchase.extend({ refundId: id });
 export const commandSchema = z.discriminatedUnion("operation", [
   purchase.extend({ operation: z.literal("create") }),
-  reference.extend({ operation: z.literal("cancel") }),
+  reference.extend({ operation: z.literal("cancel"), amountYen: amountYen.optional() }),
   reference.extend({ operation: z.literal("status"), refundId: id.optional() }),
   reimbursement.extend({ operation: z.literal("refund") }),
 ]);
@@ -36,7 +36,7 @@ type Result = ProviderReply | UnknownResult;
 function matchesCommand(command: PaymentCommand, result: ProviderReply) {
   if (result.kind === "rejected") return true;
   if (result.paymentId !== command.paymentId) return false;
-  if ("amountYen" in command && command.amountYen !== result.amountYen) return false;
+  if ("amountYen" in command && command.amountYen !== undefined && command.amountYen !== result.amountYen) return false;
   if ("refundId" in command && command.refundId)
     return result.kind === "refund" && result.refundId === command.refundId;
   return result.kind === "payment";
@@ -49,7 +49,8 @@ export interface PaymentService extends PaymentProvider {
 
 export interface PaymentProvider {
   create(input: z.infer<typeof purchase>): Promise<Result>;
-  cancel(paymentId: string): Promise<Result>;
+  /** 金額を渡す照合では、作成前でも同じキーの後着の課金を防げるときだけ取り消し済みを返す。 */
+  cancel(paymentId: string, amountYen?: number): Promise<Result>;
   /** 作成時の応答を失っても手元の ID で照合する。返金には同じ refundId も添える。 */
   status(paymentId: string, refundId?: string): Promise<Result>;
   refund(input: z.infer<typeof reimbursement>): Promise<Result>;
@@ -136,7 +137,7 @@ export function guardedProvider(
   }
   return {
     create: (input) => call({ ...input, operation: "create" }),
-    cancel: (paymentId) => call({ operation: "cancel", paymentId }),
+    cancel: (paymentId, amountYen) => call({ operation: "cancel", paymentId, amountYen }),
     status: (paymentId, refundId) => call({ operation: "status", paymentId, refundId }),
     refund: (input) => call({ ...input, operation: "refund" }),
     verifyNotification: transport.verifyNotification,

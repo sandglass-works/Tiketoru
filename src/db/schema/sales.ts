@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { ORDER_STATUSES, SCAN_RESULTS, TICKET_STATUSES } from "../../domain/statuses.ts";
 import { performanceSeats, performances, seats, ticketTypes } from "./catalog.ts";
 import { allowed, createdAt, id, instant, ref } from "./columns.ts";
@@ -14,10 +25,17 @@ export const orders = pgTable(
     holdId: text("hold_id").unique().notNull(),
     status: text("status", { enum: ORDER_STATUSES }).notNull(),
     totalYen: integer("total_yen").notNull(),
+    cancelRequested: boolean("cancel_requested").default(false).notNull(),
     expiresAt: instant("expires_at").notNull(),
     version: integer("version").default(1).notNull(),
   },
-  (t) => [allowed("order_status", t.status, ORDER_STATUSES), check("order_amount", sql`${t.totalYen} >= 0`)],
+  (t) => [
+    index("orders_awaiting_review")
+      .on(t.id)
+      .where(sql`${t.status} in ('pending_payment', 'reconciling')`),
+    allowed("order_status", t.status, ORDER_STATUSES),
+    check("order_amount", sql`${t.totalYen} >= 0`),
+  ],
 );
 
 export const orderItems = pgTable(

@@ -1,3 +1,4 @@
+import type { PaymentMessage } from "./src/domain/settlement.ts";
 /**
  * Worker の設定。mode（`cf dev` は development、`cf build`・`cf deploy` は production、Vitest は test）で環境を選ぶ。
  *
@@ -70,12 +71,15 @@ export default defineConfig(({ mode }) => {
             exports: { ...sharedExports, MockPayment: exports.durableObject({ storage: "sqlite" }) },
           }
         : { entrypoint, exports: sharedExports }),
-      triggers: [paymentName, outboxName].map((name) =>
-        triggers.queue({ name, deadLetterQueue: name + "-dlq", maxRetries: 10, maxBatchTimeout: 1 }),
-      ),
+      triggers: [
+        triggers.scheduled({ schedule: "* * * * *" }),
+        ...[paymentName, outboxName].map((name) =>
+          triggers.queue({ name, deadLetterQueue: name + "-dlq", maxRetries: 10, maxBatchTimeout: 1 }),
+        ),
+      ],
       env: {
         SETTLEMENT_QUEUES: bindings.json({ payments: paymentName, outbox: outboxName }),
-        PAYMENT_EVENTS: bindings.queue<{ eventId: string } | { paymentId: string }>({ name: paymentName }),
+        PAYMENT_EVENTS: bindings.queue<PaymentMessage>({ name: paymentName }),
         OUTBOX_QUEUE: bindings.queue<{ outboxId: string }>({ name: outboxName }),
         TICKET_KEYS: bindings.secret(),
         GATE_DEVICES: bindings.secret(),

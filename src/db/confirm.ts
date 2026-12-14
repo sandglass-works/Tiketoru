@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { notificationTopics, orderSources } from "../domain/settlement.ts";
 import type { Database, Transaction } from "./connection.ts";
 import { changeOrder } from "./orders.ts";
@@ -122,13 +122,7 @@ export async function settle(db: Database, paymentId: string, committed: boolean
     const pending = await tx
       .select({ id: outbox.id })
       .from(outbox)
-      .where(
-        and(
-          isNull(outbox.sentAt),
-          inArray(outbox.topic, [...notificationTopics]),
-          sql`${outbox.payload}->>'orderId' = ${id}`,
-        ),
-      );
+      .where(and(isNull(outbox.sentAt), sql`${outbox.payload}->>'orderId' = ${id}`));
     return { status, pending };
   });
 }
