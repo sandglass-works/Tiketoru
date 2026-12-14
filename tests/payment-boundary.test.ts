@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { expect, it, vi } from "vitest";
 import { sourceTexts, stripComments } from "./lib/sources.ts";
 
@@ -25,11 +26,30 @@ it("本番には模擬の名前空間・設定・鍵も、模擬クラスを公�
   }
 });
 
+function referencesMockHost({ rel, text }: { rel: string; text: string }): boolean {
+  const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node): true | undefined {
+    let url: string | undefined;
+    if (ts.isStringLiteralLike(node)) url = node.text;
+    else if (ts.isTemplateExpression(node))
+      url = node.head.text + node.templateSpans.map((span) => "0" + span.literal.text).join("");
+    if (url !== undefined && URL.parse(url)?.hostname === "mock.invalid") return true;
+    return ts.forEachChild(node, visit);
+  }
+  return visit(source) === true;
+}
+
+it("模擬ホストを指す URL を拾い、別のホストのクエリに含まれる URL は除く", () => {
+  const scan = (text: string) => referencesMockHost({ rel: "sample.ts", text });
+  expect(scan('fetch("https://example.com/?next=https://mock.invalid/payment")')).toBe(false);
+  expect(scan('fetch("https://mock.invalid:443")')).toBe(true);
+  expect(scan("fetch(`https://mock.invalid/${path}`)")).toBe(true);
+  expect(scan('// fetch("https://mock.invalid/payment")')).toBe(false);
+});
+
 it("模擬の名前空間と通知鍵に触れる箇所を決済の接続と模擬サービス内に限る", () => {
   const files = sourceTexts({ roots: ["src"], ext: ["ts", "tsx"] });
-  const hosts = files
-    .filter(({ rel, text }) => stripComments(text, rel).includes("https://mock.invalid/"))
-    .map((f) => f.rel);
+  const hosts = files.filter(referencesMockHost).map((f) => f.rel);
   expect(hosts).toEqual(["src/durable/mock-payment.ts", "src/payments/mock-transport.ts"]);
   const readers = files
     .filter(({ rel, text }) =>
