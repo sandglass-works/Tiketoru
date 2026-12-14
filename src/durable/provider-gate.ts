@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { now } from "../lib/time.ts";
-import { gateLimits } from "../payments/settings.ts";
+import { gateLimits, stripeGateLimits } from "../payments/settings.ts";
 
 interface Bucket {
   tokens: number;
@@ -8,8 +8,11 @@ interface Bucket {
   leases: Record<string, number>;
 }
 
-export class ProviderGate extends DurableObject<{ PAYMENT_LIMITS: string }> {
-  private readonly limits = gateLimits.parse(JSON.parse(this.env.PAYMENT_LIMITS));
+export class ProviderGate extends DurableObject<{ PAYMENT_LIMITS: string; STRIPE_LIMITS?: string }> {
+  private readonly limits =
+    this.ctx.id.name === "stripe"
+      ? stripeGateLimits.parse(JSON.parse(this.env.STRIPE_LIMITS ?? "{}"))
+      : gateLimits.parse(JSON.parse(this.env.PAYMENT_LIMITS));
   acquire(expiresAt: number): string | null {
     const time = now().getTime();
     if (expiresAt <= time) return null;

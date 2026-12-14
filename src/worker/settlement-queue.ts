@@ -22,7 +22,7 @@ export async function consumeMessage(env: ApiBindings, queue: string, body: unkn
     const row = await db((database) => notification(database, outboxId));
     if (!row) return;
     if (row.topic === "refund") {
-      const provider = env.paymentService?.();
+      const provider = env.paymentService?.(row.provider);
       if (!provider || provider.name !== row.provider) throw new ApiError("unavailable");
       const { paymentId, refundId, amountYen } = row;
       let receipt = await provider.refund({ paymentId, refundId, amountYen });

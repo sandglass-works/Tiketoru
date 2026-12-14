@@ -1,0 +1,5 @@
+# Stripe を使う検証環境の設定例。鍵は Worker の secret に登録する。
+STRIPE_SECRET_KEY=sk_test_dummy
+STRIPE_WEBHOOK_SECRET=dummy-signing-secret
+STRIPE_RETURN_ORIGIN=https://example.com
+PAYMENT_PROVIDER=stripe

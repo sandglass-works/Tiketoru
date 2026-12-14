@@ -18,6 +18,7 @@ interface Environment {
   readonly loadTest?: boolean;
   readonly mockPayment: boolean;
   readonly traceRate: number;
+  readonly stripeMode?: "sandbox" | "live";
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
   readonly localDatabase?: string;
@@ -41,8 +42,8 @@ const ENVIRONMENTS = {
     mail: "log",
     mockPayment: true,
   },
-  staging: { traceRate: 1, workerName: "tiketoru-staging", mail: "disabled", mockPayment: true },
-  production: { traceRate: 0.01, workerName: "tiketoru", mail: "unavailable", mockPayment: false },
+  staging: { traceRate: 1, workerName: "tiketoru-staging", mail: "disabled", mockPayment: true, stripeMode: "sandbox" },
+  production: { traceRate: 0.01, workerName: "tiketoru", mail: "unavailable", mockPayment: false, stripeMode: "live" },
 } as const satisfies Record<string, Environment>;
 
 type EnvironmentName = keyof typeof ENVIRONMENTS;
@@ -73,6 +74,11 @@ export default defineConfig(({ mode }) => {
     : environment.workerName;
   const local = "localDatabase" in environment;
   const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
+  const stripeMode = "stripeMode" in environment ? environment.stripeMode : undefined;
+  const provider =
+    stripeMode === "live" || (stripeMode === "sandbox" && process.env["PAYMENT_PROVIDER"] === "stripe")
+      ? "stripe"
+      : "mock";
   const paymentName = workerName + "-payment-events";
   const outboxName = workerName + "-outbox";
   const sharedExports = {
@@ -120,6 +126,16 @@ export default defineConfig(({ mode }) => {
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))
           : bindings.secret(),
         QUEUE_TURNSTILE_ACTION: bindings.text(local ? "" : "queue"),
+        PAYMENT_PROVIDER: bindings.text(provider),
+        ...(stripeMode
+          ? {
+              STRIPE_MODE: bindings.text(stripeMode),
+              STRIPE_LIMITS: bindings.text(process.env["STRIPE_LIMITS"] ?? "{}"),
+              STRIPE_SECRET_KEY: bindings.secret(),
+              STRIPE_WEBHOOK_SECRET: bindings.secret(),
+              STRIPE_RETURN_ORIGIN: bindings.text(process.env["STRIPE_RETURN_ORIGIN"] ?? ""),
+            }
+          : {}),
         PAYMENT_LIMITS: bindings.text(process.env["PAYMENT_LIMITS"] ?? "{}"),
         ...(environment.mockPayment
           ? {

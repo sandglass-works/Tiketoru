@@ -45,7 +45,7 @@ it("成功の通知を署名して固定の受け口へ届け、受信失敗後�
     const signature = request.headers.get("Mock-Signature");
     const event = await provider.verifyNotification(body, signature);
     expect(event).toMatchObject({ ...input, status: "succeeded" });
-    if (!event) throw new Error("通知を検証できません");
+    if (!event || event === "ignored") throw new Error("通知を検証できません");
     events.push(event.providerEventId);
     expect(await provider.verifyNotification(body + " ", signature)).toBeNull();
     return new Response(null, { status: events.length === 1 ? 503 : 204 });

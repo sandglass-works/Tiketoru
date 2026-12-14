@@ -1,4 +1,5 @@
 import type { Database } from "../db/connection.ts";
+import { closeMissingSession } from "../db/stripe-checkout.ts";
 import { observePayment } from "../db/payment-events.ts";
 import { recordMetric } from "../domain/metrics.ts";
 import { closeUnpaid, countUnresolvedOrders, PAGE_SIZE, reviewOrder, reviewPage } from "../db/reconciliation.ts";
@@ -28,7 +29,7 @@ async function checkOrder(db: Database, env: ApiBindings, orderId: string) {
   for (const attempt of attempts) {
     if (attempt.status !== "succeeded") {
       if (!closing && order.status !== "pending_payment") continue;
-      const provider = env.paymentService?.();
+      const provider = env.paymentService?.(attempt.provider);
       if (!provider || provider.name !== attempt.provider) throw new ApiError("unavailable");
       const cancel = () => provider.cancel(attempt.id, attempt.amountYen);
       let result = firstExpiry ? await cancel() : await provider.status(attempt.id);
@@ -38,6 +39,10 @@ async function checkOrder(db: Database, env: ApiBindings, orderId: string) {
           (result.kind === "rejected" && result.reason === "not_found"))
       )
         result = await cancel();
+      if (closing && result.kind === "absent") {
+        await closeMissingSession(db, attempt.id);
+        continue;
+      }
       if (result.kind !== "payment") {
         if (closing) console.warn({ event: "order_reconciliation_pending", orderId });
         continue;
