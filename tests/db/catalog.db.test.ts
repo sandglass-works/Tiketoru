@@ -7,7 +7,8 @@ import { seatSections, stockPools } from "../../src/domain/inventory-layout.ts";
 import { dbTest } from "./fixture.ts";
 import { withPeer } from "./postgres.ts";
 
-dbTest("同時投入と再投入でも指定席は5万席・25区画のままで、自由席の販売数を保つ", async ({ db }) => {
+// 5万席の挿入・区画の照合を実 DB で行うため、このテストの制限時間を個別に設ける。
+dbTest("5万席を同時・再投入しても25区画と自由席の販売数を保つ", { timeout: 30_000 }, async ({ db }) => {
   const client = drizzle(db);
   await withPeer(db, (peer) => Promise.all([seedCatalog(client), seedCatalog(drizzle(peer))]));
   expect(await client.select({ count: count() }).from(events)).toEqual([{ count: 2 }]);
