@@ -2,8 +2,6 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { cliArgs } from "../lib/args.ts";
-import { setupStation } from "./setup.ts";
-import { Station } from "./station.ts";
 
 const args = cliArgs({
   options: { performance: { type: "string" }, origin: { type: "string" } },
@@ -15,6 +13,7 @@ if (args.positionals.length !== 1 || !command || !["setup", "keys", "read", "syn
   throw new Error("操作は setup / keys / read / sync のいずれかです");
 const directory = "scratch/gate";
 if (command === "setup") {
+  const { setupStation } = await import("./setup.ts");
   mkdirSync("scratch", { recursive: true });
   setupStation(directory, args.values.performance);
   console.log("端末用と Worker 用の設定を scratch/gate に作成しました");
@@ -27,6 +26,7 @@ if (command === "setup") {
     !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
   )
     throw new Error("端末の接続先には HTTPS または手元のループバックアドレスが必要です");
+  const { Station } = await import("./station.ts");
   const station = new Station(join(directory, "station.sqlite"), deviceId, performanceId, url.origin);
   try {
     if (command === "read") {

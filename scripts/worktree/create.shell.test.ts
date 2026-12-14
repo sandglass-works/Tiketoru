@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cli, create, fixture, git, run, SLOW, wtPath } from "./fixture.ts";
 import { PORT_FILE, PORT_RANGE } from "./layout.ts";
 
@@ -27,6 +27,21 @@ describe("作る（wt:new / WorktreeCreate）", SLOW, () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe(`${wtPath(main, "1-trial")}\n`);
     expect(git(main, "worktree", "list")).toContain("[chore/1-trial]");
+  });
+
+  it("既存の候補を自動整理するときも fixture が用意した gh を使う", () => {
+    const { main } = fixture();
+    git(main, "branch", "fix/7-candidate");
+    // 親シェルの gh 設定を使うと、ここで問い合わせに失敗する。
+    vi.stubEnv("WT_GH", "false");
+    try {
+      const result = cli(main, ["new", "chore-8-next"]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr).not.toContain("問い合わせられない");
+      expect(git(main, "branch", "--list", "fix/7-candidate")).toContain("fix/7-candidate");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("origin/main から上流を付けずに切る（W6）", () => {

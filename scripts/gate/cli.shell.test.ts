@@ -11,7 +11,11 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { issueQr, ticketKeys } from "../../src/worker/ticket-keys.ts";
 import { scanInput } from "../../src/domain/ticket-qr.ts";
-import { childEnv, CHILD_TIMEOUT_MS } from "../../tests/lib/child-env.ts";
+import { childEnv } from "../../tests/lib/child-env.ts";
+
+// #56: 修正前のキューでは手元の約8倍（20秒で打ち切り / 2.53秒）かかり、sync 単体も4秒で打ち切られた。
+// 修正後の手元の混雑時は子が最大0.91秒。8倍の約7.3秒に余裕を取り、端末 CLI の起動だけ12秒まで待つ。
+const CLI_TIMEOUT_MS = 12_000;
 
 it("端末 CLI が初期設定し、読取を永続化して送信失敗後も同じ ID で同期する", async () => {
   const root = await mkdtemp(join(tmpdir(), "gate-cli-"));
@@ -23,7 +27,7 @@ it("端末 CLI が初期設定し、読取を永続化して送信失敗後も�
       const child = execFile(
         process.execPath,
         [...nodeArgs, script, ...args],
-        { cwd: root, env: childEnv(), timeout: CHILD_TIMEOUT_MS },
+        { cwd: root, env: childEnv(), timeout: CLI_TIMEOUT_MS },
         (error, output) => (error ? reject(error) : resolve(output)),
       );
       child.stdin?.end(input);
@@ -79,4 +83,5 @@ it("端末 CLI が初期設定し、読取を永続化して送信失敗後も�
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-}, 20000);
+  // 7回の起動・HTTP・後片づけは手元で最大2.64秒。8倍の約21秒にキューの負荷変動を見込む。
+}, 60_000);
