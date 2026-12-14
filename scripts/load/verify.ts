@@ -1,9 +1,9 @@
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, max, ne } from "drizzle-orm";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { Database } from "../../src/db/connection.ts";
 import { inspectSales, salesConsistent } from "../../src/db/load-integrity.ts";
-import { tickets, orderItems } from "../../src/db/schema/sales.ts";
+import { tickets, orderItems, orders } from "../../src/db/schema/sales.ts";
 import { now } from "../../src/lib/time.ts";
 import type { readMetrics } from "./metrics.ts";
 
@@ -31,7 +31,15 @@ export async function verifyRun(
   const stoppingPayments = scenario === "s8-payment",
     stoppingMail = scenario === "s8-mail";
   const review = scenario === "s6-loss" || stoppingPayments;
-  const until = now().getTime() + (review ? 16 * 60_000 : 90_000);
+  let until = now().getTime() + 90_000;
+  if (review) {
+    // checkout で延長された実際の注文期限に、照合と Queue の配送を待つ5分を足す。
+    const [last] = await db
+      .select({ expiresAt: max(orders.expiresAt) })
+      .from(orders)
+      .where(eq(orders.performanceId, performance));
+    if (last?.expiresAt) until = Math.max(until, last.expiresAt.getTime() + 5 * 60_000);
+  }
   let nextReview = 0;
   for (;;) {
     signal.throwIfAborted();
@@ -66,6 +74,9 @@ export async function verifyRun(
       const ok =
         finished &&
         exercised &&
+        (scenario !== "s6-loss" || (counts.ordered === members.length && sale.paymentNotifications === 0)) &&
+        (!stoppingPayments ||
+          (counts.unavailable === members.length && sale.expiredAfterCancel === counts.unavailable)) &&
         salesConsistent(sale) &&
         !stock.deadLetter &&
         stock.onlyInventory === 0 &&
@@ -83,7 +94,7 @@ export async function verifyRun(
         redirect: "error",
       });
       if (response.status !== 204) throw new Error("注文照合を起動できませんでした: " + response.status);
-      nextReview = time + 30_000;
+      nextReview = time + 60_000;
     }
     await sleep(review ? 4000 : 1000, undefined, { signal });
   }

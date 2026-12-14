@@ -28,6 +28,11 @@ it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛�
       expect(Object.hasOwn(loadWorker.env, "LOAD_SCENARIO")).toBe(mode === "development");
       expect(loadWorker.name !== worker.name).toBe(mode === "development");
       expect(loadWorker.entrypoint.default).toBe(mode === "development" ? "load" : worker.entrypoint.default);
+      expect(loadWorker.triggers).toContainEqual(expect.objectContaining({ schedule: "* * * * *" }));
+      for (const queue of ["payment-events", "outbox"]) {
+        const dlq = loadWorker.name + "-" + queue + "-dlq";
+        expect(loadWorker.triggers.some((trigger) => trigger.name === dlq)).toBe(mode === "development");
+      }
     } finally {
       vi.unstubAllEnvs();
     }

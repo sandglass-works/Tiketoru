@@ -8,7 +8,6 @@ import type { ApiBindings } from "./api.ts";
 import entry from "./entry.ts";
 import { now } from "../lib/time.ts";
 
-const handler: ExportedHandler<ApiBindings> = entry;
 const outboxRetryKey = "https://example.com/load/outbox-retry";
 const deadLetterKey = "https://example.com/load/dead-letter";
 
@@ -33,15 +32,13 @@ export default {
   async fetch(request: Request, env: ApiBindings & { LOAD_SCENARIO?: string }, ctx: ExecutionContext) {
     const url = new URL(request.url);
     if (!["127.0.0.1", "localhost"].includes(url.hostname)) return entry.fetch(request, env, ctx);
-    if (url.pathname === "/api/load/ready")
-      return Response.json({ loadTest: true, reconciliation: Boolean(handler.scheduled) });
+    if (url.pathname === "/api/load/ready") return Response.json({ loadTest: true });
     if (
       url.pathname === "/api/load/reconcile" &&
       request.method === "POST" &&
       request.headers.get("Origin") === url.origin
     ) {
-      if (!handler.scheduled) return new Response("注文照合が必要です", { status: 503 });
-      await handler.scheduled({ scheduledTime: now().getTime(), cron: "* * * * *", noRetry() {} }, env, ctx);
+      await entry.scheduled({ scheduledTime: now().getTime(), cron: "* * * * *", noRetry() {} }, env);
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/api/load/inventory" && request.method === "GET") {

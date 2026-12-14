@@ -55,9 +55,7 @@ await withTrialPostgres(async (interruptDatabase) => {
   try {
     await server.listen();
     const ready = await fetch(origin + "/api/load/ready", { signal: AbortSignal.timeout(15000), redirect: "error" });
-    const info = z.object({ loadTest: z.literal(true), reconciliation: z.boolean() }).parse(await ready.json());
-    if (!info.reconciliation && (scenario === "s6-loss" || scenario === "s8-payment"))
-      throw new Error("このシナリオには #34 の注文照合が必要です");
+    z.object({ loadTest: z.literal(true) }).parse(await ready.json());
     await withClient(LOCAL_DATABASE, async (client) => {
       const db = drizzle(client);
       const trial = await trialSale(db, number * 2, undefined, scenario === "s2" ? 5000 : 0);

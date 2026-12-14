@@ -12,6 +12,8 @@ const report = z.object({
   issuedTickets: count,
   openOrders: count,
   closedUnpaid: count,
+  expiredAfterCancel: count,
+  paymentNotifications: count,
   pendingMail: count,
   pendingDeliveries: count,
 });
@@ -39,6 +41,13 @@ export async function inspectSales(db: Database, performance: string) {
       (SELECT count(*)::int FROM active) AS "issuedTickets",
       (SELECT count(*)::int FROM sale WHERE status IN ('pending_payment', 'reconciling', 'refund_pending')) AS "openOrders",
       (SELECT count(*)::int FROM sale WHERE status IN ('expired','canceled')) AS "closedUnpaid",
+      (SELECT count(*)::int FROM (
+        SELECT o.id FROM sale o JOIN payments p ON p.order_id = o.id
+        WHERE o.status = 'expired' AND o.expires_at <= now()
+        GROUP BY o.id HAVING bool_and(p.status = 'canceled')
+      ) expired) AS "expiredAfterCancel",
+      (SELECT count(*)::int FROM payment_events e JOIN payments p ON e.payload->>'paymentId' = p.id::text
+        AND e.provider = p.provider JOIN sale o ON o.id = p.order_id) AS "paymentNotifications",
       (SELECT count(*)::int FROM outbox b JOIN sale o ON b.payload->>'orderId' = o.id::text
         WHERE b.sent_at IS NULL) AS "pendingDeliveries",
       (SELECT count(*)::int FROM outbox b JOIN sale o ON b.payload->>'orderId' = o.id::text
