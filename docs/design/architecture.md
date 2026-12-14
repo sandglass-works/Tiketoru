@@ -102,6 +102,23 @@ flowchart TB
 - **資源の ID**: Queues は名前で指すので ID が要らない。Hyperdrive の設定の ID は環境変数から読む（無ければデプロイを止める）。どれもリポジトリに書かない（[../public-repo.md](../public-repo.md)）。
 - **secret**（署名鍵・決済サービスの鍵）は `cf deploy --secrets-file` で新しい版と一緒に上げる。手元は gitignore したファイルに置く。
 
+### 模擬の決済を動かす
+
+`paymentProvider(env, ctx)` は作成・取り消し・問い合わせ・返金・通知の署名検証の入口。作成には `payments.id`、返金には `refunds.id` を渡す。DB のコミット後に呼び、作成応答を受け取れなければ同じ `payments.id` で問い合わせる。返金の応答を失ったときは同じ決済 ID と返金 ID で返金額を照合する。決済の応答と通知のどちらにも会員情報を含めない。
+
+開発サーバーの起動時に `MOCK_PAYMENT_OPTIONS` で JSON を渡す。既定は成功・即時応答・即時通知。例えば `MOCK_PAYMENT_OPTIONS='{"loseResponse":true,"notificationLoss":1}' pnpm dev` で、受付済みの書き込みの応答と通知を両方落とし、その後の状態を問い合わせられる。
+
+| 設定 | 動き |
+| --- | --- |
+| `outcome` | `succeeded` で成功、`failed` でカード拒否、`processing` で処理中（取り消し可能） |
+| `unavailable` | 全操作を受付前に一時停止する |
+| `loseResponse`・`responseDelayMs` | 受け付けた書き込みの応答を失わせる、または指定ミリ秒遅らせる |
+| `notificationDelayMs`・`notificationLoss` | 通知を指定ミリ秒遅らせる。欠落の確率は0から1（試験では1で必ず欠落） |
+
+通知は DO の alarm から固定の `POST /api/webhooks/payments/mock`（受信は #33）へ送る。`Mock-Signature` と生本文を決済口で検証する。再配送は同じイベント ID を使う。模擬の鍵は手元・テストでは起動時に生成し、staging では `MOCK_WEBHOOK_SECRET` を secret で渡す。
+
+`PAYMENT_LIMITS` は JSON で `perSecond`（既定20）、`capacity`（5）、`concurrent`（8）を指定できる。作成・取り消し・照会・返金は試行ごとに枠を取り、全試行で5秒まで。枠不足は503と `Retry-After`。結果不明は照合へ渡す。
+
 ## いつでもデプロイできることの確かめ方
 
 実際に出さなくても、出せる状態から外れたら PR で気づけるようにする。

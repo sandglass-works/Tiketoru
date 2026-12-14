@@ -5,12 +5,14 @@
  * Worker の名前を環境ごとに変え、本番とステージングが同じ Worker を上書きしないようにする。
  * アカウント ID・資源の ID はここに書かない（環境変数で渡す。docs/public-repo.md）。
  */
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import { randomBytes } from "node:crypto";
 import { LOCAL_DATABASE } from "./scripts/db/settings.ts";
-import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
+import * as entrypoint from "./src/worker/entry.ts" with { type: "cf-worker" };
+import * as mockEntry from "./src/worker/mock-entry.ts" with { type: "cf-worker" };
 
 interface Environment {
+  readonly mockPayment: boolean;
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
   readonly localDatabase?: string;
@@ -19,10 +21,10 @@ interface Environment {
 
 /** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
 const ENVIRONMENTS = {
-  development: { workerName: "tiketoru-dev", localDatabase: LOCAL_DATABASE, mail: "log" },
-  test: { workerName: "tiketoru-test", localDatabase: "tiketoru_worker_test", mail: "log" },
-  staging: { workerName: "tiketoru-staging", mail: "disabled" },
-  production: { workerName: "tiketoru", mail: "unavailable" },
+  development: { workerName: "tiketoru-dev", localDatabase: LOCAL_DATABASE, mail: "log", mockPayment: true },
+  test: { workerName: "tiketoru-test", localDatabase: "tiketoru_worker_test", mail: "log", mockPayment: true },
+  staging: { workerName: "tiketoru-staging", mail: "disabled", mockPayment: true },
+  production: { workerName: "tiketoru", mail: "unavailable", mockPayment: false },
 } as const satisfies Record<string, Environment>;
 
 type EnvironmentName = keyof typeof ENVIRONMENTS;
@@ -48,12 +50,25 @@ export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
   const local = "localDatabase" in environment;
   const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
+  const sharedExports = { ProviderGate: exports.durableObject({ storage: "sqlite" }) };
   return {
     worker: {
       name: environment.workerName,
       compatibilityDate: "2026-12-08",
-      entrypoint,
+      ...(environment.mockPayment
+        ? {
+            entrypoint: mockEntry,
+            exports: { ...sharedExports, MockPayment: exports.durableObject({ storage: "sqlite" }) },
+          }
+        : { entrypoint, exports: sharedExports }),
       env: {
+        PAYMENT_LIMITS: bindings.text(process.env["PAYMENT_LIMITS"] ?? "{}"),
+        ...(environment.mockPayment
+          ? {
+              MOCK_PAYMENT_OPTIONS: bindings.text(process.env["MOCK_PAYMENT_OPTIONS"] ?? "{}"),
+              MOCK_WEBHOOK_SECRET: local ? bindings.text(randomBytes(32).toString("base64url")) : bindings.secret(),
+            }
+          : {}),
         MAIL_MODE: bindings.text(environment.mail),
         TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : (process.env["TURNSTILE_HOSTNAME"] ?? "")),
         TURNSTILE_ACTION: bindings.text(local ? "" : "login"),
