@@ -37,6 +37,7 @@ export interface ApiBindings extends PaymentBindings {
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   MAIL_MODE: string;
   LOGIN_CODE_SECRET?: string;
+  siteverify?: typeof fetch;
   TURNSTILE_SECRET?: string;
   TURNSTILE_HOSTNAME: string;
   TURNSTILE_ACTION: string;
