@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { AppType } from "../../worker/index.ts";
 import { apiFetch, HttpProblem } from "./transport.ts";
 
+import { createRequest } from "./request.ts";
+
 const api = hc<AppType>(location.origin, { fetch: apiFetch }).api;
 const performances = api.performances[":performanceId"];
 const orders = api.orders[":orderId"];
@@ -27,21 +29,6 @@ export type Receipt = z.infer<typeof receiptSchema>;
 function options(signal?: AbortSignal) {
   return { init: { signal } };
 }
-async function create<T>(slot: string, send: (key: string) => Promise<T>) {
-  // 訂正した入力は別の操作。応答が途切れたときは同じタブの再読み込み後も同じキーで結果を回収する。
-  const name = "purchase:request:" + slot;
-  const key = sessionStorage.getItem(name) ?? crypto.randomUUID();
-  sessionStorage.setItem(name, key);
-  try {
-    const result = await send(key);
-    sessionStorage.removeItem(name);
-    return result;
-  } catch (error) {
-    if (error instanceof HttpProblem && !["rate_limited", "unavailable", "internal_error"].includes(error.code))
-      sessionStorage.removeItem(name);
-    throw error;
-  }
-}
 const headers = (key: string) => ({ headers: { "Idempotency-Key": key } });
 export const shoppingSlot = (member: string, performance: string) => "purchase:shopping:" + member + ":" + performance;
 export const buyerApi = {
@@ -63,13 +50,16 @@ export const buyerApi = {
   login: (email: string, code: string) => api.auth.sessions.$post({ json: { email, code } }),
   logout: () => api.auth.sessions.current.$delete({}, { headers: { "Content-Type": "application/json" } }),
   join: (scope: string, performanceId: string, turnstileToken: string) =>
-    create(scope + ":queue:" + performanceId, (key) =>
-      performances.queue.$post({ param: { performanceId }, json: { turnstileToken } }, headers(key)),
+    createRequest(
+      scope + ":queue:" + performanceId,
+      (key, proof) =>
+        performances.queue.$post({ param: { performanceId }, json: { turnstileToken: proof } }, headers(key)),
+      turnstileToken,
     ),
   queue: async (performanceId: string, signal: AbortSignal) =>
     (await performances.queue.$get({ param: { performanceId } }, options(signal))).json(),
   start: (scope: string, performanceId: string) =>
-    create(scope + ":start:" + performanceId, (key) =>
+    createRequest(scope + ":start:" + performanceId, (key) =>
       performances.shopping.$post({ param: { performanceId }, json: {} }, headers(key)),
     ),
   sections: async (performanceId: string, signal: AbortSignal) =>
@@ -85,7 +75,7 @@ export const buyerApi = {
     performanceId: string,
     selection: { seats: string[] } | { ticketTypeId: string; quantity: number },
   ) =>
-    create(scope + ":hold:" + performanceId + ":" + JSON.stringify(selection), async (key) =>
+    createRequest(scope + ":hold:" + performanceId + ":" + JSON.stringify(selection), async (key) =>
       hold.parse(
         await (await performances.holds.$post({ param: { performanceId }, json: selection }, headers(key))).json(),
       ),
@@ -93,13 +83,13 @@ export const buyerApi = {
   release: (holdId: string) =>
     api.holds[":holdId"].$delete({ param: { holdId } }, { headers: { "Content-Type": "application/json" } }),
   pay: (holdId: string) =>
-    create("pay:" + holdId, async (key) =>
+    createRequest("pay:" + holdId, async (key) =>
       payment.parse(await (await api.orders.$post({ json: { holdId } }, headers(key))).json()),
     ),
   order: async (orderId: string, signal: AbortSignal) =>
     (await orders.$get({ param: { orderId } }, options(signal))).json(),
   retryPayment: (orderId: string) =>
-    create("payment:" + orderId, async (key) =>
+    createRequest("payment:" + orderId, async (key) =>
       payment.parse(await (await orders.payments.$post({ param: { orderId }, json: {} }, headers(key))).json()),
     ),
   cancel: (orderId: string) =>
