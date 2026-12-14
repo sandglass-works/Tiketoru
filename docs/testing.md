@@ -78,7 +78,7 @@
 
 | レーン | 工程 | 直列にする理由 |
 | --- | --- | --- |
-| A | typecheck → lint → build | typecheck が生成する型（`.cloudflare/types`）を lint と build が読む |
+| A | typecheck → lint → build → deploy:check | 型の生成後に lint と build が読み、本番ビルドの生成物で [デプロイの dry-run](deploy.md) を行う |
 | B | browser:install → test | Chromium を用意してから画面を描画する。CI では実 DB のテストも回す |
 | C | format:check → duplicates → unused | 軽い検査を同じレーンで回す |
 | D | browser:install → test:shell | ブラウザの通信制限も実プロセスで確かめる。Chromium の準備を B と共有し、テストは並行で回す |

@@ -64,6 +64,12 @@ function isEnvironmentName(name: string): name is EnvironmentName {
   return Object.hasOwn(ENVIRONMENTS, name);
 }
 
+function requiredSetting(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`環境変数 ${name} が必要です`);
+  return value;
+}
+
 /** @public cf が環境ごとの設定を読む。 */
 export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
@@ -73,7 +79,6 @@ export default defineConfig(({ mode }) => {
     ? environment.workerName + "-load-" + (readDevPort(process.cwd()) ?? "local")
     : environment.workerName;
   const local = "localDatabase" in environment;
-  const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
   const stripeMode = "stripeMode" in environment ? environment.stripeMode : undefined;
   const provider =
     stripeMode === "live" || (stripeMode === "sandbox" && process.env["PAYMENT_PROVIDER"] === "stripe")
@@ -145,32 +150,26 @@ export default defineConfig(({ mode }) => {
           : {}),
         ...(loadScenario ? { LOAD_SCENARIO: bindings.text(loadScenario) } : {}),
         MAIL_MODE: bindings.text(loadScenario === "s8-mail" ? "unavailable" : environment.mail),
-        TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : (process.env["TURNSTILE_HOSTNAME"] ?? "")),
+        TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : requiredSetting("TURNSTILE_HOSTNAME")),
         TURNSTILE_ACTION: bindings.text(local ? "" : "login"),
         // Siteverify の公式テスト鍵は開発とテストだけで使う。
         TURNSTILE_SECRET: local ? bindings.text("1x0000000000000000000000000000000AA") : bindings.secret(),
         LOGIN_CODE_SECRET: local ? bindings.text(randomBytes(32).toString("base64url")) : bindings.secret(),
-        ...(namespace
-          ? {
-              MEMBER_LIMIT: bindings.rateLimit({
-                namespace,
-                simple: { limit: loadScenario === "s9" ? 6 : 60, period: 60 },
-              }),
-            }
-          : {}),
-        ...(local
-          ? {
-              HYPERDRIVE: bindings.hyperdrive({
+        MEMBER_LIMIT: bindings.rateLimit({
+          namespace: local ? "1" : requiredSetting("MEMBER_LIMIT_NAMESPACE"),
+          simple: { limit: loadScenario === "s9" ? 6 : 60, period: 60 },
+        }),
+        HYPERDRIVE: bindings.hyperdrive(
+          local
+            ? {
                 id: "local",
                 // 手元専用の trust 認証。接続文字列のパスワード欄は開発ランタイムが必須とする。
                 dev: {
                   connectionString: `postgresql://tiketoru_app:unused@127.0.0.1:5432/${environment.localDatabase}`,
                 },
-              }),
-            }
-          : process.env["HYPERDRIVE_ID"]
-            ? { HYPERDRIVE: bindings.hyperdrive({ id: process.env["HYPERDRIVE_ID"] }) }
-            : {}),
+              }
+            : { id: requiredSetting("HYPERDRIVE_ID") },
+        ),
       },
       assets: {
         // 画面の URL はどれも index.html を返し、画面側のルーターが受ける。API は Worker が先に受ける。

@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { sourceTexts, stripComments } from "./lib/sources.ts";
 
 // cf が入口を参照として読むところだけ代える。mode ごとの設定関数と束縛の生成は本物を呼ぶ。
@@ -7,20 +7,57 @@ vi.mock("../src/worker/entry.ts", () => ({ default: "production" }));
 vi.mock("../src/worker/load-entry.ts", () => ({ default: "load" }));
 vi.mock("../src/worker/mock-entry.ts", () => ({ default: "mock" }));
 
-it("決済・業務指標は環境を分け、本番では模擬決済を外しトレースを間引く", async () => {
-  const path = "../cloudflare.config.ts";
-  const { default: configure } = (await import(path)) as {
-    default: (context: { mode: string }) => {
-      worker: {
-        name: string;
-        triggers: { name: string; deadLetterQueue?: string; maxRetries?: number }[];
-        entrypoint: { default: string };
-        exports: Record<string, unknown>;
-        env: Record<string, unknown>;
-      };
+const path = "../cloudflare.config.ts";
+const { default: configure } = (await import(path)) as {
+  default: (context: { mode: string }) => {
+    worker: {
+      name: string;
+      triggers: { name: string; deadLetterQueue?: string; maxRetries?: number }[];
+      entrypoint: { default: string };
+      exports: Record<string, unknown>;
+      env: Record<string, unknown>;
     };
   };
+};
+
+const remoteSettings = {
+  HYPERDRIVE_ID: "00000000000000000000000000000000",
+  MEMBER_LIMIT_NAMESPACE: "42",
+  TURNSTILE_HOSTNAME: "example.invalid",
+};
+
+function setRemoteSettings() {
+  for (const [name, value] of Object.entries(remoteSettings)) vi.stubEnv(name, value);
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each(["staging", "production"])("%s では必須の設定を束縛に渡し、欠けた項目の名前を報告する", (mode) => {
+  setRemoteSettings();
+  const { env } = configure({ mode }).worker;
+  expect(env["HYPERDRIVE"]).toMatchObject({ id: remoteSettings.HYPERDRIVE_ID });
+  expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: remoteSettings.MEMBER_LIMIT_NAMESPACE });
+  expect(env["TURNSTILE_HOSTNAME"]).toMatchObject({ value: remoteSettings.TURNSTILE_HOSTNAME });
+  for (const [name, valid] of Object.entries(remoteSettings)) {
+    for (const missing of [undefined, "", "   "]) {
+      vi.stubEnv(name, missing);
+      expect(() => configure({ mode })).toThrow(name);
+    }
+    vi.stubEnv(name, valid);
+  }
+});
+
+it.each(["development", "test"])("%s はクラウド用の設定がなくても手元の値で動く", (mode) => {
+  for (const name of Object.keys(remoteSettings)) vi.stubEnv(name, undefined);
+  const { env } = configure({ mode }).worker;
+  expect(env["HYPERDRIVE"]).toMatchObject({ id: "local" });
+  expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: "1" });
+  expect(env["TURNSTILE_HOSTNAME"]).toMatchObject({ value: "example.com" });
+});
+
+it("決済・業務指標は環境を分け、本番では模擬決済を外しトレースを間引く", () => {
   for (const mode of ["development", "test", "staging", "production"]) {
+    setRemoteSettings();
     const { worker } = configure({ mode });
     expect(worker).toMatchObject({
       observability: {

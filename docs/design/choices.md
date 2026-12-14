@@ -36,7 +36,7 @@
 | DB の操作とマイグレーション | Drizzle ORM・drizzle-kit。ドライバは `pg` | `pg` は Hyperdrive が推奨するドライバ。Drizzle は TS の許可値から CHECK を含む SQL を生成・保存できる。Kysely は migration を個別に記述し、直接 SQL と `pg` では適用履歴も別に管理する | #3・#17・#26 |
 | トークン（JWS） | jose | Workers の Web Crypto 上で入場 Cookie の署名・検証を行い、鍵の ID・用途・会員・期限を照合できる。チケットは同じライブラリで Ed25519 署名を付け、入場口は公開鍵だけで検証する | #3・#30・#35 |
 | 画面 | React・TanStack Router・TanStack Query | 本人ごとに動く画面で SSR の利点が小さい。パスと検索の引数を型で検査し、問い合わせの間隔と再試行を宣言的に書く（[tech-stack.md](tech-stack.md) の2） | #3 |
-| 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない | #3・#5 |
+| 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない。本番ビルドの生成物を同じ CLI の `cf deploy --prebuilt --dry-run` で再ビルド・認証なしに検査できる | #3・#5・#41 |
 | ゲートの所要時間 | Vitest のレポーター・テストのメタデータ・Node の `performance.now()` | ファイルとケースは Vitest の実測を使い、子プロセスだけを別に計時する。端末向けのログの書式に依存しない | #56 |
 | テスト | Vitest・`@cloudflare/vitest-plugin`・Vitest のブラウザモード（Playwright） | 層ごとに同じ道具で回せる。Durable Objects・Queues を手元で再現できる | #3・#8・#17 |
 | 開発中の画面確認 | 固定済みの Playwright に同梱の MCP。ブラウザの所有は作業場所ごとのプロファイルで確認 | 自動テストと同じ Chromium を使い、並行する worktree ごとに起動と終了を分ける | #25 |

@@ -11,6 +11,7 @@ const GATE_STEPS = [
   "typecheck",
   "lint",
   "build",
+  "deploy:check",
   "browser:install",
   "test",
   "format:check",
@@ -21,7 +22,7 @@ const GATE_STEPS = [
 
 /** 生成物を書く工程と読む工程。1つのレーンで、この順に直列で回す。 */
 const SERIAL = [
-  ["typecheck", "lint", "build"],
+  ["typecheck", "lint", "build", "deploy:check"],
   ["browser:install", "test"],
 ] as const;
 
@@ -98,12 +99,17 @@ describe("品質ゲート", () => {
       "  exit $rc\n) </dev/null &\n(\n  step lint pnpm run lint || rc=1\n",
     );
     expect(gateViolations(splitLane, pkg.scripts)).toEqual([
-      "typecheck → lint → build を1つのレーンで直列に回していない",
+      "typecheck → lint → build → deploy:check を1つのレーンで直列に回していない",
     ]);
   });
 
   it("scripts/gate.sh が全工程を回し、最初に Node の版と git の env を片付ける", () => {
     expect(gateViolations(gate, pkg.scripts), "scripts/gate.sh の冒頭のレーンの表に合わせて直す").toEqual([]);
+  });
+
+  it("ゲートは本番ビルドの生成物で dry-run だけを実行する", () => {
+    expect(pkg.scripts["build"]).toBe("cf build --mode production");
+    expect(pkg.scripts["deploy:check"]).toBe("cf deploy --prebuilt --dry-run");
   });
 
   it("CI・push の前・pnpm gate が同じスクリプトを呼ぶ", () => {
