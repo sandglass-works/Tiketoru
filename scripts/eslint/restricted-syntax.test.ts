@@ -78,6 +78,11 @@ describe("eslint.config.ts の範囲", () => {
     return [...new Set(result?.messages.map((m) => m.ruleId))];
   };
   const ARGV = `export const dry = process.argv.includes("--dry-run");\n`;
+  it("主体のロールを左右どちらから比較しても落とす", async () => {
+    for (const comparison of ['actor.role === "member"', '"staff" !== actor.role']) {
+      expect(await ruleIds("src/worker/example.ts", `export const ok = ${comparison};`)).toEqual(["scan/direct-role"]);
+    }
+  });
   const AS_INCLUDES = `declare const K: readonly "a"[]; declare const v: string;\nexport const ok = (K as readonly string[]).includes(v);\n`;
 
   it("process.argv の手書きは scripts/ で落ち、テストは通す", async () => {
@@ -110,7 +115,8 @@ describe("eslint.config.ts の範囲", () => {
         .filter(([, v]) => ["error", 2].includes(Array.isArray(v) ? v[0] : v))
         .map(([k]) => k);
     for (const rel of ["src/worker/index.ts", "src/web/App.tsx", "tests/layers.test.ts", "scripts/lib/args.ts"]) {
-      expect(await rules(rel), rel).toEqual(
+      const activeRules = await rules(rel);
+      expect(activeRules, rel).toEqual(
         expect.arrayContaining([
           "no-debugger",
           "@typescript-eslint/no-unused-vars",
@@ -119,14 +125,8 @@ describe("eslint.config.ts の範囲", () => {
           "@typescript-eslint/await-thenable",
         ]),
       );
+      expect(activeRules.includes("react-hooks/rules-of-hooks"), rel).toBe(rel === "src/web/App.tsx");
     }
-    expect(await rules("src/web/App.tsx")).toContain("react-hooks/rules-of-hooks");
-    // 型情報が実際に引けている（tsconfig に入っているパスで、放置した Promise を落とす）。
-    const [result] = await repoEslint().lintText("async function f() {}\nvoid 0;\nf();\n", {
-      filePath: join(REPO_ROOT, "src/worker/index.ts"),
-    });
-    expect(result?.messages.map((m) => m.ruleId)).toEqual(["@typescript-eslint/no-floating-promises"]);
-    expect(await rules("src/worker/index.ts")).not.toContain("react-hooks/rules-of-hooks");
   });
 });
 

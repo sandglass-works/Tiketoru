@@ -6,6 +6,7 @@
  * アカウント ID・資源の ID はここに書かない（環境変数で渡す。docs/public-repo.md）。
  */
 import { bindings, defineConfig } from "cf/config";
+import { randomBytes } from "node:crypto";
 import { LOCAL_DATABASE } from "./scripts/db/settings.ts";
 import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 
@@ -13,14 +14,15 @@ interface Environment {
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
   readonly localDatabase?: string;
+  readonly mail: "log" | "disabled" | "unavailable";
 }
 
 /** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
 const ENVIRONMENTS = {
-  development: { workerName: "tiketoru-dev", localDatabase: LOCAL_DATABASE },
-  test: { workerName: "tiketoru-test", localDatabase: "tiketoru_worker_test" },
-  staging: { workerName: "tiketoru-staging" },
-  production: { workerName: "tiketoru" },
+  development: { workerName: "tiketoru-dev", localDatabase: LOCAL_DATABASE, mail: "log" },
+  test: { workerName: "tiketoru-test", localDatabase: "tiketoru_worker_test", mail: "log" },
+  staging: { workerName: "tiketoru-staging", mail: "disabled" },
+  production: { workerName: "tiketoru", mail: "unavailable" },
 } as const satisfies Record<string, Environment>;
 
 type EnvironmentName = keyof typeof ENVIRONMENTS;
@@ -44,13 +46,22 @@ function isEnvironmentName(name: string): name is EnvironmentName {
 /** @public cf が環境ごとの設定を読む。 */
 export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
+  const local = "localDatabase" in environment;
+  const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
   return {
     worker: {
       name: environment.workerName,
       compatibilityDate: "2026-12-08",
       entrypoint,
-      env:
-        "localDatabase" in environment
+      env: {
+        MAIL_MODE: bindings.text(environment.mail),
+        TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : (process.env["TURNSTILE_HOSTNAME"] ?? "")),
+        TURNSTILE_ACTION: bindings.text(local ? "" : "login"),
+        // Siteverify の公式テスト鍵は開発とテストだけで使う。
+        TURNSTILE_SECRET: local ? bindings.text("1x0000000000000000000000000000000AA") : bindings.secret(),
+        LOGIN_CODE_SECRET: local ? bindings.text(randomBytes(32).toString("base64url")) : bindings.secret(),
+        ...(namespace ? { MEMBER_LIMIT: bindings.rateLimit({ namespace, simple: { limit: 60, period: 60 } }) } : {}),
+        ...(local
           ? {
               HYPERDRIVE: bindings.hyperdrive({
                 id: "local",
@@ -60,7 +71,10 @@ export default defineConfig(({ mode }) => {
                 },
               }),
             }
-          : {},
+          : process.env["HYPERDRIVE_ID"]
+            ? { HYPERDRIVE: bindings.hyperdrive({ id: process.env["HYPERDRIVE_ID"] }) }
+            : {}),
+      },
       assets: {
         // 画面の URL はどれも index.html を返し、画面側のルーターが受ける。API は Worker が先に受ける。
         notFoundHandling: "single-page-application",
