@@ -50,7 +50,11 @@ export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
   const local = "localDatabase" in environment;
   const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
-  const sharedExports = { ProviderGate: exports.durableObject({ storage: "sqlite" }) };
+  const sharedExports = {
+    ProviderGate: exports.durableObject({ storage: "sqlite" }),
+    SeatSection: exports.durableObject({ storage: "sqlite" }),
+    StockPool: exports.durableObject({ storage: "sqlite" }),
+  };
   return {
     worker: {
       name: environment.workerName,

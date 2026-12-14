@@ -21,3 +21,4 @@ export const PAYMENT_STATUSES = [
 ] as const;
 export const PAYMENT_PROVIDERS = ["mock", "stripe"] as const;
 export const TICKET_STATUSES = ["valid", "used", "void"] as const;
+export const HOLD_STATES = ["held", "sold", "released", "expired", "void", "unavailable", "sold_out"] as const;

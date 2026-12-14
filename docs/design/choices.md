@@ -49,6 +49,7 @@
 | 分野 | 寄せた先 | 前の形 | 決めた記録 |
 | --- | --- | --- | --- |
 | 模擬決済の通知署名と再送 | Web Crypto の HMAC と `AbortSignal.timeout` | 生本文と時刻を検証する。p-retry でも受付の有無は判定できないため、未受付と確認できた一時失敗だけ同じキーで1回再送する。Stripe 公式 SDK の署名検証は #40 で扱う | #32 |
+| 仮押さえ・在庫の期限 | Durable Objects の SQLite・`transactionSync`・アラーム | 区画内の期限判定と更新を一緒に確定できる。分割間の自由席は移送 ID と移動元別の累計を保存する | #29 |
 | メールのコードと DB セッション | `node:crypto` の一様乱数・HMAC・定数時間比較・ハッシュ、Hono の Cookie、PostgreSQL のトランザクション | Better Auth の Email OTP も比較した。既存の3表でコード消費・初回の会員作成・セッション発行を一度に確定でき、4つの API とハッシュだけを持つ保存形式に合う。ログイン手段を増やすときに再比較する | #26・#27 |
 | 認証済み API の流量制限 | Workers の Rate Limiting 束縛 | 会員 ID ごとの大まかな上限は拠点のカウンタで足りる。コード照合の5回は DB で守る | #27 |
 | Bot 検証 | `fetch` で Turnstile Siteverify を呼び、対応するホストと操作を照合する | 送信は固定 URL への1回の POST で、専用 SDK は不要 | #27 |

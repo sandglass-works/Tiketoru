@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { Database } from "../../src/db/connection.ts";
 import type { Client } from "pg";
 import {
   events,
@@ -16,7 +17,10 @@ import { now } from "../../src/lib/time.ts";
 
 /** 他のテストが作った行と競合しない、公演・会員・指定席1席。 */
 export async function sale(client: Client) {
-  const db = drizzle(client);
+  return createSale(drizzle(client));
+}
+
+export async function createSale(db: Database) {
   const userId = randomUUID(),
     eventId = randomUUID(),
     venueId = randomUUID(),
@@ -60,5 +64,5 @@ export async function sale(client: Client) {
     await db.insert(orderItems).values({ id, orderId, seatId, ticketTypeId, priceYen: 1000 });
     return id;
   }
-  return { userId, performanceId, seatId, orderId, holdId, newItem };
+  return { userId, performanceId, sectionId, seatId, orderId, holdId, newItem };
 }
