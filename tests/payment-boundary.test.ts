@@ -4,6 +4,7 @@ import { sourceTexts, stripComments } from "./lib/sources.ts";
 
 // cf が入口を参照として読むところだけ代える。mode ごとの設定関数と束縛の生成は本物を呼ぶ。
 vi.mock("../src/worker/entry.ts", () => ({ default: "production" }));
+vi.mock("../src/worker/load-entry.ts", () => ({ default: "load" }));
 vi.mock("../src/worker/mock-entry.ts", () => ({ default: "mock" }));
 
 it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛は本番から除く", async () => {
@@ -21,6 +22,15 @@ it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛�
   };
   for (const mode of ["development", "test", "staging", "production"]) {
     const { worker } = configure({ mode });
+    vi.stubEnv("TIKETORU_LOAD_TEST", "1");
+    try {
+      const loadWorker = configure({ mode }).worker;
+      expect(Object.hasOwn(loadWorker.env, "LOAD_SCENARIO")).toBe(mode === "development");
+      expect(loadWorker.name !== worker.name).toBe(mode === "development");
+      expect(loadWorker.entrypoint.default).toBe(mode === "development" ? "load" : worker.entrypoint.default);
+    } finally {
+      vi.unstubAllEnvs();
+    }
     for (const [binding, kind] of [
       ["PAYMENT_EVENTS", "payment-events"],
       ["OUTBOX_QUEUE", "outbox"],
@@ -77,6 +87,7 @@ it("模擬の名前空間と通知鍵に触れる箇所を決済の接続と模�
   expect(readers).toEqual([
     "src/durable/mock-payment.ts",
     "src/payments/settings.ts",
+    "src/worker/load-entry.ts",
     "src/worker/mock-entry.ts",
     "src/worker/payment-provider.ts",
   ]);

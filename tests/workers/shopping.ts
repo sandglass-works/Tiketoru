@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { expect, vi } from "vitest";
 import type { Database } from "../../src/db/connection.ts";
-import { issueCode, exchangeCode } from "../../src/db/member-auth.ts";
+import { trialMember } from "../../scripts/load/fixture.ts";
 import { SESSION_COOKIE } from "../../src/worker/member.ts";
 import entry from "../../src/worker/entry.ts";
 
@@ -10,12 +10,7 @@ export async function member(
   db: Database,
   send = (request: Request) => entry.fetch(request, env, createExecutionContext()),
 ) {
-  const email = crypto.randomUUID() + "@example.com",
-    secret = crypto.randomUUID();
-  const code = await issueCode(db, email, secret);
-  if (!code) throw new Error("ログインコードが必要です");
-  const logged = await exchangeCode(db, email, code, secret);
-  if (!logged) throw new Error("ログインが必要です");
+  const logged = await trialMember(db);
   let cookie = SESSION_COOKIE + "=" + logged.token;
   const visit = async (path: string, method = "GET", body?: unknown, key: string = crypto.randomUUID()) => {
     const origin = "https://example.com";

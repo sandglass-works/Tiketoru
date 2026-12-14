@@ -8,11 +8,14 @@ import type { PaymentMessage } from "./src/domain/settlement.ts";
  */
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { randomBytes } from "node:crypto";
+import { readDevPort } from "./scripts/worktree/layout.ts";
 import { LOCAL_DATABASE } from "./scripts/db/settings.ts";
 import * as entrypoint from "./src/worker/entry.ts" with { type: "cf-worker" };
 import * as mockEntry from "./src/worker/mock-entry.ts" with { type: "cf-worker" };
+import * as loadEntry from "./src/worker/load-entry.ts" with { type: "cf-worker" };
 
 interface Environment {
+  readonly loadTest?: boolean;
   readonly mockPayment: boolean;
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
@@ -22,7 +25,13 @@ interface Environment {
 
 /** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
 const ENVIRONMENTS = {
-  development: { workerName: "tiketoru-dev", localDatabase: LOCAL_DATABASE, mail: "log", mockPayment: true },
+  development: {
+    loadTest: true,
+    workerName: "tiketoru-dev",
+    localDatabase: LOCAL_DATABASE,
+    mail: "log",
+    mockPayment: true,
+  },
   test: { workerName: "tiketoru-test", localDatabase: "tiketoru_worker_test", mail: "log", mockPayment: true },
   staging: { workerName: "tiketoru-staging", mail: "disabled", mockPayment: true },
   production: { workerName: "tiketoru", mail: "unavailable", mockPayment: false },
@@ -49,10 +58,15 @@ function isEnvironmentName(name: string): name is EnvironmentName {
 /** @public cf が環境ごとの設定を読む。 */
 export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
+  const loadTest = "loadTest" in environment && process.env["TIKETORU_LOAD_TEST"] === "1";
+  const loadScenario = loadTest ? (process.env["TIKETORU_LOAD_SCENARIO"] ?? "s3") : undefined;
+  const workerName = loadTest
+    ? environment.workerName + "-load-" + (readDevPort(process.cwd()) ?? "local")
+    : environment.workerName;
   const local = "localDatabase" in environment;
   const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
-  const paymentName = environment.workerName + "-payment-events";
-  const outboxName = environment.workerName + "-outbox";
+  const paymentName = workerName + "-payment-events";
+  const outboxName = workerName + "-outbox";
   const sharedExports = {
     ProviderGate: exports.durableObject({ storage: "sqlite" }),
     QueueShard: exports.durableObject({ storage: "sqlite" }),
@@ -63,19 +77,20 @@ export default defineConfig(({ mode }) => {
   };
   return {
     worker: {
-      name: environment.workerName,
+      name: workerName,
       compatibilityDate: "2026-12-08",
       ...(environment.mockPayment
         ? {
-            entrypoint: mockEntry,
+            entrypoint: loadTest ? loadEntry : mockEntry,
             exports: { ...sharedExports, MockPayment: exports.durableObject({ storage: "sqlite" }) },
           }
         : { entrypoint, exports: sharedExports }),
       triggers: [
         triggers.scheduled({ schedule: "* * * * *" }),
-        ...[paymentName, outboxName].map((name) =>
+        ...[paymentName, outboxName].flatMap((name) => [
           triggers.queue({ name, deadLetterQueue: name + "-dlq", maxRetries: 10, maxBatchTimeout: 1 }),
-        ),
+          ...(loadTest ? [triggers.queue({ name: name + "-dlq", maxBatchTimeout: 1 })] : []),
+        ]),
       ],
       env: {
         SETTLEMENT_QUEUES: bindings.json({ payments: paymentName, outbox: outboxName }),
@@ -94,13 +109,21 @@ export default defineConfig(({ mode }) => {
               MOCK_WEBHOOK_SECRET: local ? bindings.text(randomBytes(32).toString("base64url")) : bindings.secret(),
             }
           : {}),
-        MAIL_MODE: bindings.text(environment.mail),
+        ...(loadScenario ? { LOAD_SCENARIO: bindings.text(loadScenario) } : {}),
+        MAIL_MODE: bindings.text(loadScenario === "s8-mail" ? "unavailable" : environment.mail),
         TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : (process.env["TURNSTILE_HOSTNAME"] ?? "")),
         TURNSTILE_ACTION: bindings.text(local ? "" : "login"),
         // Siteverify の公式テスト鍵は開発とテストだけで使う。
         TURNSTILE_SECRET: local ? bindings.text("1x0000000000000000000000000000000AA") : bindings.secret(),
         LOGIN_CODE_SECRET: local ? bindings.text(randomBytes(32).toString("base64url")) : bindings.secret(),
-        ...(namespace ? { MEMBER_LIMIT: bindings.rateLimit({ namespace, simple: { limit: 60, period: 60 } }) } : {}),
+        ...(namespace
+          ? {
+              MEMBER_LIMIT: bindings.rateLimit({
+                namespace,
+                simple: { limit: loadScenario === "s9" ? 6 : 60, period: 60 },
+              }),
+            }
+          : {}),
         ...(local
           ? {
               HYPERDRIVE: bindings.hyperdrive({

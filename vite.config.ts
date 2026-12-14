@@ -15,6 +15,12 @@ import { INSPECTOR_OFFSET, readDevPort } from "./scripts/worktree/layout.ts";
 const port = readDevPort(import.meta.dirname);
 
 export default defineConfig({
-  plugins: [react(), cloudflare(port === undefined ? {} : { inspectorPort: port + INSPECTOR_OFFSET })],
+  plugins: [
+    react(),
+    cloudflare({
+      ...(port === undefined ? {} : { inspectorPort: port + INSPECTOR_OFFSET }),
+      ...(process.env["TIKETORU_LOAD_TEST"] === "1" ? { persistState: false } : {}),
+    }),
+  ],
   ...(port === undefined ? {} : { server: { port, strictPort: true } }),
 });

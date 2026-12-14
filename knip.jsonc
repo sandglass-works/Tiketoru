@@ -1,10 +1,14 @@
 {
   // cf と Vitest が実行時に読む入口。DB の設定も有効にして全層をたどる。
   "includeEntryExports": true,
+  // k6 は公式の実行ファイル。k6/* はそのランタイムが提供する。
+  "ignoreBinaries": ["k6"],
+  "ignoreDependencies": ["k6"],
   "entry": [
     "{src,scripts,tests}/**/*.test.{ts,tsx}",
     "src/web/main.tsx",
     "scripts/worktree/cli.ts",
+    "scripts/load/scenario.js",
     "scripts/public-guard/cli.ts",
     "scripts/github-settings/check.ts",
     "cloudflare.config.ts",

@@ -16,6 +16,7 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev",
+    "load": "node scripts/load/cli.ts",
     "dev:stop": "node scripts/worktree/cli.ts dev-stop",
     "build": "cf build --mode production",
     "typecheck": "cf workers types -q && tsc6 -p tsconfig.json && tsc6 -p tsconfig.worker.json && tsc6 -p tsconfig.web.json && tsc6 -p tsconfig.workers-test.json && tsc6 -p tsconfig.browser-test.json",
