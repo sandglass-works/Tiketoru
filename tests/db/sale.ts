@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Database } from "../../src/db/connection.ts";
 import type { Client } from "pg";
@@ -65,4 +66,17 @@ export async function createSale(db: Database) {
     return id;
   }
   return { userId, performanceId, sectionId, seatId, orderId, holdId, newItem };
+}
+
+/** 共有のサンプル日程の販売期間を使い、各テストだけが操作する販売中の自由席の日程を作る。 */
+export async function generalSale(db: Database, sampleId: string, priceYen: number) {
+  const [sample] = await db.select().from(performances).where(eq(performances.id, sampleId));
+  if (!sample) throw new Error("投入済みの自由席の日程が必要です");
+  const performanceId = crypto.randomUUID(),
+    ticketTypeId = crypto.randomUUID();
+  await db.insert(performances).values({ ...sample, id: performanceId, status: "on_sale", perAccountLimit: 3 });
+  await db
+    .insert(ticketTypes)
+    .values({ id: ticketTypeId, performanceId, kind: "general", priceYen, sold: 0, quota: 3 });
+  return { performanceId, ticketTypeId };
 }

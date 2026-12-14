@@ -37,6 +37,12 @@ export function receipt(holdId: string, expiresAt: number, selection: Selection)
 }
 
 export type Admission = { jti: string; expiresAt: number; performance: string; member: string; shard: number };
+export type Held = Extract<HoldOutcome, { code: "held" }>;
+
+export function shopperName(performanceId: string, memberId: string) {
+  return JSON.stringify([performanceId, memberId]);
+}
+
 export type Begin = { code: "started"; expiresAt: string } | { code: "not_admitted" | "sale_paused" };
 export type SectionSize = { sectionId: string; size: number };
 export type GeneralType = { ticketTypeId: string; quota: number | null };
@@ -61,5 +67,10 @@ export interface Shopper {
     initial: SeatBlock[],
     count: PurchaseCount,
   ): Promise<HoldOutcome>;
+  checkout(holdId: string): Promise<Held | null>;
+  commit(holdId: string): Promise<boolean>;
+  ticketsIssued(holdId: string, notificationId: string): Promise<void>;
+  finishOrder(holdId: string): Promise<void>;
+  closeOrder(holdId: string): Promise<void>;
   release(holdId: string): Promise<boolean>;
 }

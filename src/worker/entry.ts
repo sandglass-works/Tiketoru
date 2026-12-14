@@ -1,26 +1,46 @@
 import { exports } from "cloudflare:workers";
 import type { ApiBindings } from "./api.ts";
+import { paymentProvider } from "./payment-provider.ts";
+import { consumeMessage } from "./settlement-queue.ts";
 import app from "./index.ts";
+
+function runtime(env: ApiBindings, ctx: ExecutionContext): ApiBindings {
+  return {
+    ...env,
+    paymentService: () => paymentProvider(env, ctx),
+    shoppingRuntime: {
+      shopper: (name) => exports.ShopperSession.getByName(name),
+      cache: () => caches.open("seat-availability"),
+    },
+  };
+}
 
 /** @public 本番の Worker が公開する入口と DO。 */
 export default {
-  async fetch(request: Request, env: ApiBindings, ctx: ExecutionContext): Promise<Response> {
+  fetch(request: Request, env: ApiBindings, ctx: ExecutionContext) {
     return app.fetch(
       request,
       {
-        ...env,
+        ...runtime(env, ctx),
         queueRuntime: {
           colo: String(request.cf?.colo ?? "local"),
           shard: (name) => exports.QueueShard.getByName(name),
           cache: () => caches.open("queue-frontier"),
         },
-        shoppingRuntime: {
-          shopper: (name) => exports.ShopperSession.getByName(name),
-          cache: () => caches.open("seat-availability"),
-        },
       },
       ctx,
     );
+  },
+  async queue(batch: MessageBatch<unknown>, env: ApiBindings, ctx: ExecutionContext) {
+    const bindings = runtime(env, ctx);
+    for (const message of batch.messages) {
+      try {
+        await consumeMessage(bindings, batch.queue, message.body);
+        message.ack();
+      } catch {
+        message.retry({ delaySeconds: Math.min(60, 2 ** message.attempts) });
+      }
+    }
   },
 };
 /** @public cf がクラスを名前空間に束縛する。 */

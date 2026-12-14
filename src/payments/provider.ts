@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PAYMENT_STATUSES } from "../domain/statuses.ts";
+import { PAYMENT_STATUSES, type PAYMENT_PROVIDERS } from "../domain/statuses.ts";
 import { now } from "../lib/time.ts";
 
 export const PAYMENT_DEADLINE_MS = 5000;
@@ -40,6 +40,11 @@ function matchesCommand(command: PaymentCommand, result: ProviderReply) {
   if ("refundId" in command && command.refundId)
     return result.kind === "refund" && result.refundId === command.refundId;
   return result.kind === "payment";
+}
+
+export interface PaymentService extends PaymentProvider {
+  name: (typeof PAYMENT_PROVIDERS)[number];
+  signatureHeader: string;
 }
 
 export interface PaymentProvider {

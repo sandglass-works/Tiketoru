@@ -15,6 +15,13 @@
       "when": 1796983294036,
       "tag": "0001_login_challenge_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797219965764,
+      "tag": "0002_order_settlement_lookups",
+      "breakpoints": true
     }
   ]
 }

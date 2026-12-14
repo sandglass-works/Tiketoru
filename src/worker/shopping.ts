@@ -4,7 +4,7 @@ import { z } from "zod";
 import { readPerformance } from "../db/catalog.ts";
 import { generalTypes, purchaseCount, seatBlocks, sectionSizes } from "../db/shopping.ts";
 import type { Database } from "../db/connection.ts";
-import type { Selection, SeatBlock, HoldOutcome } from "../domain/shopping.ts";
+import { shopperName, type Selection, type SeatBlock, type HoldOutcome } from "../domain/shopping.ts";
 import { now } from "../lib/time.ts";
 import { admissionCookie, readAdmission } from "./admission.ts";
 import { ApiError, database, problem, type ApiEnv } from "./api.ts";
@@ -22,7 +22,7 @@ const requestSchema = z.union([
   }),
   z.strictObject({ ticketTypeId: uuid, quantity: z.int().positive() }),
 ]);
-function id(raw: string | undefined) {
+export function id(raw: string | undefined) {
   const parsed = uuid.safeParse(raw);
   if (!parsed.success) throw new ApiError("invalid_input");
   return parsed.data;
@@ -31,8 +31,8 @@ function runtime(c: Context<ApiEnv>) {
   if (!c.env.shoppingRuntime) throw new ApiError("unavailable");
   return c.env.shoppingRuntime;
 }
-function session(c: Context<ApiEnv>, performanceId: string) {
-  return runtime(c).shopper(JSON.stringify([performanceId, c.get("member").id]));
+export function session(c: Context<ApiEnv>, performanceId: string) {
+  return runtime(c).shopper(shopperName(performanceId, c.get("member").id));
 }
 
 async function sale(c: Context<ApiEnv>, performanceId: string) {

@@ -5,6 +5,6 @@
   "compilerOptions": {
     "types": ["@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src/**/*.workers.test.ts", "cloudflare.config.ts", ".cloudflare/types"],
+  "include": ["src/**/*.workers.test.ts", "tests/workers", "cloudflare.config.ts", ".cloudflare/types"],
   "exclude": []
 }

@@ -6,15 +6,32 @@ import { sourceTexts, stripComments } from "./lib/sources.ts";
 vi.mock("../src/worker/entry.ts", () => ({ default: "production" }));
 vi.mock("../src/worker/mock-entry.ts", () => ({ default: "mock" }));
 
-it("本番には模擬の名前空間・設定・鍵も、模擬クラスを公開する入口もない", async () => {
+it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛は本番から除く", async () => {
   const path = "../cloudflare.config.ts";
   const { default: configure } = (await import(path)) as {
     default: (context: { mode: string }) => {
-      worker: { entrypoint: { default: string }; exports: Record<string, unknown>; env: Record<string, unknown> };
+      worker: {
+        name: string;
+        triggers: { name: string; deadLetterQueue?: string; maxRetries?: number }[];
+        entrypoint: { default: string };
+        exports: Record<string, unknown>;
+        env: Record<string, unknown>;
+      };
     };
   };
   for (const mode of ["development", "test", "staging", "production"]) {
     const { worker } = configure({ mode });
+    for (const [binding, kind] of [
+      ["PAYMENT_EVENTS", "payment-events"],
+      ["OUTBOX_QUEUE", "outbox"],
+    ] as const) {
+      const name = worker.name + "-" + kind;
+      expect(worker.env[binding]).toMatchObject({ name });
+      expect(worker.triggers.find((trigger) => trigger.name === name)).toMatchObject({
+        deadLetterQueue: name + "-dlq",
+        maxRetries: 10,
+      });
+    }
     expect(worker.exports).toHaveProperty("ProviderGate");
     expect(worker.entrypoint.default).toBe(mode === "production" ? "production" : "mock");
     expect(Object.keys(worker.exports).includes("MockPayment")).toBe(mode !== "production");

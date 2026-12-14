@@ -2,7 +2,7 @@ import { exports } from "cloudflare:workers";
 import type { MockPayment } from "../durable/mock-payment.ts";
 import type { ProviderGate } from "../durable/provider-gate.ts";
 import { mockTransport } from "../payments/mock-transport.ts";
-import { guardedProvider, PaymentUnavailable, type PaymentProvider } from "../payments/provider.ts";
+import { guardedProvider, PaymentUnavailable, type PaymentService } from "../payments/provider.ts";
 import type { PaymentBindings } from "../payments/settings.ts";
 
 export interface PaymentExports {
@@ -15,12 +15,16 @@ export function paymentProvider(
   env: PaymentBindings,
   ctx: Pick<ExecutionContext, "waitUntil">,
   namespaces: PaymentExports = exports,
-): PaymentProvider {
+): PaymentService {
   const mock = namespaces.MockPayment;
   if (!mock || !env.MOCK_PAYMENT_OPTIONS || !env.MOCK_WEBHOOK_SECRET) throw new PaymentUnavailable();
-  return guardedProvider(
-    namespaces.ProviderGate.getByName("mock"),
-    mockTransport(mock, env.MOCK_PAYMENT_OPTIONS, env.MOCK_WEBHOOK_SECRET),
-    (work) => ctx.waitUntil(work),
-  );
+  return {
+    name: "mock",
+    signatureHeader: "Mock-Signature",
+    ...guardedProvider(
+      namespaces.ProviderGate.getByName("mock"),
+      mockTransport(mock, env.MOCK_PAYMENT_OPTIONS, env.MOCK_WEBHOOK_SECRET),
+      (work) => ctx.waitUntil(work),
+    ),
+  };
 }

@@ -34,7 +34,7 @@ sequenceDiagram
   W->>PSP: 決済を作る（ProviderGate で枠を取る・冪等キー＝payments.id）
   PSP-->>B: カード入力・3-D セキュア
   PSP->>W: 通知（署名つき）
-  W->>P: payment_events に記録（一意。重複は捨てる）
+  W->>P: payment_events に記録（重複は保存済みの行を取得）
   W->>MQ: 確定の依頼
   MQ->>I: commit（仮押さえを sold へ）
   MQ->>P: 注文を confirmed へ・tickets を作る（1トランザクション）
@@ -58,8 +58,8 @@ stateDiagram-v2
   confirmed --> refund_pending: 公演中止・運営による取り消し
   refund_pending --> refunded: 返金の完了
   confirmed --> [*]
-  expired --> [*]
-  canceled --> [*]
+  expired --> refund_pending: 閉じた後に決済成功を検証
+  canceled --> refund_pending: 取り消し後に決済成功を検証
   refunded --> [*]
 ```
 
@@ -128,8 +128,8 @@ sequenceDiagram
   participant MQ as Queues の消費者
   participant P as PostgreSQL
   participant I as SeatSection / StockPool
-  MQ->>P: 注文を読む（confirmed なら何もせず終わる）
-  MQ->>I: commit(hold_id)
+  MQ->>P: 注文を読む（確定済みなら枠返却と未配送の通知から再開）
+  MQ->>I: ShopperSession 経由で commit(hold_id)
   alt commit 成功（初回・2回目とも同じ結果）
     MQ->>P: BEGIN
     MQ->>P: orders を pending_payment／reconciling → confirmed（条件付き）
@@ -142,8 +142,11 @@ sequenceDiagram
   end
 ```
 
+- 注文が確定したら、その仮押さえに対応する入場枠を返す。確定後・枠返却前の中断は、決済通知の再配送で返却から再開する。
 - `commit` の後に PostgreSQL への書き込みが失敗しても、席は `sold` のまま。メッセージの再配送で同じ `commit`（成功が返る）から書き込みをやり直す。再試行を使い切ったメッセージは DLQ に移り、監視が拾って人が見る。
 - PostgreSQL の制約が `commit` 済みの確定を拒んだら、Durable Object の判定に不具合がある。注文を返金へ回し、監査ログに残し、照合の定期処理で席の状態を PostgreSQL に合わせる。
+
+発券通知と購入確認メールは別々の outbox 行を持つ。消費者は購入者の `ShopperSession` に outbox 行の ID 付きで発券を通知し、その注文を監査ログに残す。メールは送信口へ outbox 行の ID と一緒に渡す。どちらも配信が終わった行に `sent_at` を記録する。取り消しや期限切れの後の成功は返金の依頼として保存し、返金の実行と取りこぼした行の定期回収は #34 が扱う。
 
 ## 際どい場面
 
@@ -151,7 +154,7 @@ sequenceDiagram
 | --- | --- | --- |
 | 「仮押さえ」を連打・複数のタブ | 同じ人の依頼が並ぶ | `ShopperSession` が本人の依頼を1件ずつ順に処理し、冪等キーで同じ応答を返す |
 | 2人が同じ席を同時に押さえる | 同じ `SeatSection` に2件届く | 先に届いた1件だけが `held`。後の1件は「その席は押さえられた」と最新の空席を返す |
-| 決済成功の通知が2回届く | 同じ `provider_event_id` | `payment_events` の一意制約で2回目を捨てる |
+| 決済成功の通知が2回届く | 同じ `provider_event_id` | `payment_events` の一意制約で同じ行を使う。DB 保存後に Queue 投入が失敗していれば再送で復旧し、確定済みの再配送では発券・加算しない |
 | 確定の途中で消費者が落ちる | `commit` 済みで PostgreSQL は未更新 | 再配送で `commit`（冪等）から続ける |
 | 決済の期限の直前に成功する | 期限切れのアラームと `commit` が競る | `SeatSection` の中で順に決まる。`commit` が先なら確定、期限切れが先なら返金 |
 | 期限で閉じた後に成功が届く | 先に取り消しを試みるので通常は起きない | 取り消しが間に合わなかったら `refund_pending` |

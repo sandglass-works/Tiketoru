@@ -6,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import type { PaymentBindings } from "../payments/settings.ts";
-import { PaymentUnavailable } from "../payments/provider.ts";
+import { PaymentUnavailable, type PaymentService } from "../payments/provider.ts";
 import { withDatabase, type Database } from "../db/connection.ts";
 import type { Member } from "../db/member-auth.ts";
 
@@ -15,6 +15,10 @@ type CacheAccess = {
   put(key: string, response: Response): Promise<void>;
 };
 export interface ApiBindings extends PaymentBindings {
+  paymentService?: () => PaymentService;
+  SETTLEMENT_QUEUES?: { payments: string; outbox: string };
+  PAYMENT_EVENTS?: { send(message: { eventId: string } | { paymentId: string }): Promise<unknown> };
+  OUTBOX_QUEUE?: { send(message: { outboxId: string }): Promise<unknown> };
   shoppingRuntime?: {
     shopper(name: string): Shopper;
     cache(): Promise<CacheAccess>;
@@ -45,6 +49,7 @@ const problems = {
   sold_out: [409, "希望枚数を確保できません"],
   limit_exceeded: [422, "この日程の購入上限を超えています"],
   sale_paused: [503, "新しい購入の受付を一時停止しています"],
+  order_conflict: [409, "注文の現在の状態では決済を開始できません"],
   invalid_input: [400, "入力を確認してください"],
   unauthenticated: [401, "ログインが必要です"],
   invalid_code: [401, "ログインコードを確認できません"],
@@ -95,7 +100,8 @@ export function database<T>(c: Context<ApiEnv>, run: (db: Database) => Promise<T
 
 const sameOrigin: MiddlewareHandler<ApiEnv> = async (c, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-    if (c.req.header("Origin") !== new URL(c.req.url).origin) throw new ApiError("forbidden");
+    const signedWebhook = c.req.method === "POST" && /^\/api\/webhooks\/payments\/[^/]+$/.test(c.req.path);
+    if (!signedWebhook && c.req.header("Origin") !== new URL(c.req.url).origin) throw new ApiError("forbidden");
     if (c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json")
       throw new ApiError("json_required");
   }

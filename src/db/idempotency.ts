@@ -7,6 +7,13 @@ const storedBody = z.object({ text: z.string().nullable(), headers: z.record(z.s
 export type StoredResponse = z.infer<typeof storedBody> & { status: number };
 const matchKey = (userId: string, key: string) => and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key));
 
+export function completedResponse(row: {
+  responseStatus: number | null;
+  responseBody: unknown;
+}): StoredResponse | null {
+  return row.responseStatus === null ? null : { status: row.responseStatus, ...storedBody.parse(row.responseBody) };
+}
+
 /** RPC は受付をコミットしてから送る。未完了の同一要求は同じキーで DO の結果を取り直せる。 */
 export async function claimRequest(db: Database | Transaction, userId: string, key: string, requestHash: string) {
   const [claimed] = await db
@@ -18,8 +25,7 @@ export async function claimRequest(db: Database | Transaction, userId: string, k
   const [row] = await db.select().from(idempotencyKeys).where(matchKey(userId, key));
   if (!row) throw new Error("受付済みのキーを取得できません");
   if (row.requestHash !== requestHash) return "conflict";
-  if (row.responseStatus === null) return "pending";
-  return { status: row.responseStatus, ...storedBody.parse(row.responseBody) };
+  return completedResponse(row) ?? "pending";
 }
 
 export async function finishRequest(db: Database | Transaction, userId: string, key: string, response: StoredResponse) {
@@ -32,8 +38,9 @@ export async function finishRequest(db: Database | Transaction, userId: string, 
     .returning({ key: idempotencyKeys.key });
   if (saved) return response;
   const [row] = await db.select().from(idempotencyKeys).where(match);
-  if (!row || row.responseStatus === null) throw new Error("最初の応答を取得できません");
-  return { status: row.responseStatus, ...storedBody.parse(row.responseBody) };
+  const first = row && completedResponse(row);
+  if (!first) throw new Error("最初の応答を取得できません");
+  return first;
 }
 
 /** DB 内だけの更新は受付・更新・応答を同じコミットで確定する。 */

@@ -115,7 +115,7 @@ flowchart TB
 | `loseResponse`・`responseDelayMs` | 受け付けた書き込みの応答を失わせる、または指定ミリ秒遅らせる |
 | `notificationDelayMs`・`notificationLoss` | 通知を指定ミリ秒遅らせる。欠落の確率は0から1（試験では1で必ず欠落） |
 
-通知は DO の alarm から固定の `POST /api/webhooks/payments/mock`（受信は #33）へ送る。`Mock-Signature` と生本文を決済口で検証する。再配送は同じイベント ID を使う。模擬の鍵は手元・テストでは起動時に生成し、staging では `MOCK_WEBHOOK_SECRET` を secret で渡す。
+通知は DO の alarm から固定の `POST /api/webhooks/payments/mock` へ送る。`Mock-Signature` と生本文を決済口で検証する。再配送は同じイベント ID を使う。模擬の鍵は手元・テストでは起動時に生成し、staging では `MOCK_WEBHOOK_SECRET` を secret で渡す。
 
 `PAYMENT_LIMITS` は JSON で `perSecond`（既定20）、`capacity`（5）、`concurrent`（8）を指定できる。作成・取り消し・照会・返金は試行ごとに枠を取り、全試行で5秒まで。枠不足は503と `Retry-After`。結果不明は照合へ渡す。
 
