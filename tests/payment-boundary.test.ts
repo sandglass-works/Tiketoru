@@ -7,7 +7,7 @@ vi.mock("../src/worker/entry.ts", () => ({ default: "production" }));
 vi.mock("../src/worker/load-entry.ts", () => ({ default: "load" }));
 vi.mock("../src/worker/mock-entry.ts", () => ({ default: "mock" }));
 
-it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛は本番から除く", async () => {
+it("決済・業務指標は環境を分け、本番では模擬決済を外しトレースを間引く", async () => {
   const path = "../cloudflare.config.ts";
   const { default: configure } = (await import(path)) as {
     default: (context: { mode: string }) => {
@@ -22,10 +22,24 @@ it("決済と outbox の Queue・DLQ は環境を分け、模擬決済の束縛�
   };
   for (const mode of ["development", "test", "staging", "production"]) {
     const { worker } = configure({ mode });
+    expect(worker).toMatchObject({
+      observability: {
+        redactQueryString: true,
+        logs: { enabled: true, invocationLogs: false },
+        traces: { enabled: true, headSamplingRate: mode === "production" ? 0.01 : 1 },
+      },
+      env: {
+        BUSINESS_METRICS: { type: "analytics-engine-dataset", name: worker.name.replaceAll("-", "_") + "_business" },
+        LOCAL_METRICS_LOG: { type: "json", value: mode === "development" || mode === "test" },
+      },
+    });
     vi.stubEnv("TIKETORU_LOAD_TEST", "1");
     try {
       const loadWorker = configure({ mode }).worker;
       expect(Object.hasOwn(loadWorker.env, "LOAD_SCENARIO")).toBe(mode === "development");
+      expect(loadWorker.env["BUSINESS_METRICS"]).toMatchObject({
+        name: loadWorker.name.replaceAll("-", "_") + "_business",
+      });
       expect(loadWorker.name !== worker.name).toBe(mode === "development");
       expect(loadWorker.entrypoint.default).toBe(mode === "development" ? "load" : worker.entrypoint.default);
       expect(loadWorker.triggers).toContainEqual(expect.objectContaining({ schedule: "* * * * *" }));

@@ -17,6 +17,7 @@ import * as loadEntry from "./src/worker/load-entry.ts" with { type: "cf-worker"
 interface Environment {
   readonly loadTest?: boolean;
   readonly mockPayment: boolean;
+  readonly traceRate: number;
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
   readonly localDatabase?: string;
@@ -27,14 +28,21 @@ interface Environment {
 const ENVIRONMENTS = {
   development: {
     loadTest: true,
+    traceRate: 1,
     workerName: "tiketoru-dev",
     localDatabase: LOCAL_DATABASE,
     mail: "log",
     mockPayment: true,
   },
-  test: { workerName: "tiketoru-test", localDatabase: "tiketoru_worker_test", mail: "log", mockPayment: true },
-  staging: { workerName: "tiketoru-staging", mail: "disabled", mockPayment: true },
-  production: { workerName: "tiketoru", mail: "unavailable", mockPayment: false },
+  test: {
+    traceRate: 1,
+    workerName: "tiketoru-test",
+    localDatabase: "tiketoru_worker_test",
+    mail: "log",
+    mockPayment: true,
+  },
+  staging: { traceRate: 1, workerName: "tiketoru-staging", mail: "disabled", mockPayment: true },
+  production: { traceRate: 0.01, workerName: "tiketoru", mail: "unavailable", mockPayment: false },
 } as const satisfies Record<string, Environment>;
 
 type EnvironmentName = keyof typeof ENVIRONMENTS;
@@ -85,6 +93,12 @@ export default defineConfig(({ mode }) => {
             exports: { ...sharedExports, MockPayment: exports.durableObject({ storage: "sqlite" }) },
           }
         : { entrypoint, exports: sharedExports }),
+      observability: {
+        enabled: true,
+        redactQueryString: true,
+        logs: { enabled: true, invocationLogs: false },
+        traces: { enabled: true, headSamplingRate: environment.traceRate },
+      },
       triggers: [
         triggers.scheduled({ schedule: "* * * * *" }),
         ...[paymentName, outboxName].flatMap((name) => [
@@ -93,6 +107,10 @@ export default defineConfig(({ mode }) => {
         ]),
       ],
       env: {
+        BUSINESS_METRICS: bindings.analyticsEngineDataset({
+          name: workerName.replaceAll("-", "_") + "_business",
+        }),
+        LOCAL_METRICS_LOG: bindings.json(local),
         SETTLEMENT_QUEUES: bindings.json({ payments: paymentName, outbox: outboxName }),
         PAYMENT_EVENTS: bindings.queue<PaymentMessage>({ name: paymentName }),
         OUTBOX_QUEUE: bindings.queue<{ outboxId: string }>({ name: outboxName }),

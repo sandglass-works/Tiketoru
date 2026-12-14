@@ -1,6 +1,7 @@
 import type { Database } from "../db/connection.ts";
 import { observePayment } from "../db/payment-events.ts";
-import { closeUnpaid, PAGE_SIZE, reviewOrder, reviewPage } from "../db/reconciliation.ts";
+import { recordMetric } from "../domain/metrics.ts";
+import { closeUnpaid, countUnresolvedOrders, PAGE_SIZE, reviewOrder, reviewPage } from "../db/reconciliation.ts";
 import { scanKinds, type PaymentMessage, type ScanKind } from "../domain/settlement.ts";
 import { shopperName } from "../domain/shopping.ts";
 import { ApiError, type ApiBindings } from "./api.ts";
@@ -59,10 +60,18 @@ type ReviewMessage = Exclude<PaymentMessage, { paymentId: string } | { eventId: 
 
 export async function reconcile(db: Database, env: ApiBindings, message: ReviewMessage) {
   if ("orderId" in message) await checkOrder(db, env, message.orderId);
-  else if ("performanceId" in message) await compareSeatInventory(db, message.performanceId);
-  else if ("scan" in message) await scanPage(db, env, message.scan, message.after);
+  else if ("performanceId" in message) {
+    const { onlyInventory, onlyTickets, differentOwner } = await compareSeatInventory(db, message.performanceId);
+    recordMetric(env, "inventory_mismatches", onlyInventory + onlyTickets + differentOwner);
+  } else if ("scan" in message) await scanPage(db, env, message.scan, message.after);
   else {
     if (!env.PAYMENT_EVENTS) throw new ApiError("unavailable");
     for (const kind of scanKinds) await env.PAYMENT_EVENTS.send({ scan: kind });
+    try {
+      recordMetric(env, "unresolved_orders", await countUnresolvedOrders(db));
+    } catch {
+      // 集計専用の読み取りが失敗しても、投入済みの照合を再配送させない。
+      console.error({ event: "metric_read_failed", metric: "unresolved_orders" });
+    }
   }
 }

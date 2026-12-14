@@ -123,6 +123,6 @@ export async function settle(db: Database, paymentId: string, committed: boolean
       .select({ id: outbox.id })
       .from(outbox)
       .where(and(isNull(outbox.sentAt), sql`${outbox.payload}->>'orderId' = ${id}`));
-    return { status, pending };
+    return { status, pending, newlyConfirmed: status === "confirmed" && order.status !== "confirmed" };
   });
 }

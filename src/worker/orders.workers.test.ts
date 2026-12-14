@@ -295,8 +295,10 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         status: "succeeded",
       });
       let interruptCommit = true;
+      const writeDataPoint = vi.fn();
       const bindings: ApiBindings = {
         ...env,
+        BUSINESS_METRICS: { writeDataPoint },
         shoppingRuntime: {
           cache: () => caches.open("test"),
           shopper: (name) =>
@@ -327,6 +329,10 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       );
       expect(await (await buyer("/orders/" + orderId)).json()).toMatchObject({ status: "confirmed" });
       expect((await shard.report()).occupied).toBe(1);
+      await expect(consumeMessage(bindings, env.SETTLEMENT_QUEUES.payments, { eventId })).rejects.toThrow(
+        "入場枠の返却前の中断",
+      );
+      expect(writeDataPoint.mock.calls).toEqual([[{ indexes: ["confirmed"], blobs: ["confirmed"], doubles: [1] }]]);
       await env.PAYMENT_EVENTS.send({ eventId });
       await expect.poll(async () => (await shard.report()).occupied, { timeout: 8000, interval: 300 }).toBe(0);
       expect(await db.select().from(tickets).where(eq(tickets.performanceId, performanceId))).toHaveLength(2);

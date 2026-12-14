@@ -51,8 +51,8 @@ dbTest("重複・逆順の通知と確定の再配送でも、購入枚数と後
     [{ status: "succeeded" }],
   );
   const completed = await confirm();
-  expect(completed.status).toBe("confirmed");
-  expect(await confirm()).toEqual(completed);
+  expect(completed).toMatchObject({ status: "confirmed", newlyConfirmed: true });
+  expect(await confirm()).toEqual({ ...completed, newlyConfirmed: false });
   expect(await items()).toHaveLength(1);
   expect(
     await db
@@ -129,7 +129,9 @@ dbTest("別の試行も遅れて成功したときは確認済みのチケット
   for (const message of pending) {
     const row = await notification(db, message.id);
     if (row?.topic === "refund") {
-      await finishRefund(db, row, "refund-" + row.refundId);
+      const complete = () => finishRefund(db, row, "refund-" + row.refundId);
+      expect(await complete()).toBe(true);
+      expect(await complete()).toBe(false);
       expect(await notification(db, message.id)).toBeNull();
     }
   }

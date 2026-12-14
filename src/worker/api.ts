@@ -1,3 +1,5 @@
+import { isOverloaded, logFailure } from "./failure-log.ts";
+import type { MetricBindings } from "../domain/metrics.ts";
 import type { PaymentMessage } from "../domain/settlement.ts";
 import type { QueueAccess } from "../domain/queue.ts";
 import type { Shopper } from "../domain/shopping.ts";
@@ -15,7 +17,7 @@ type CacheAccess = {
   match(key: string): Promise<Response | undefined>;
   put(key: string, response: Response): Promise<void>;
 };
-export interface ApiBindings extends PaymentBindings {
+export interface ApiBindings extends PaymentBindings, MetricBindings {
   paymentService?: () => PaymentService;
   SETTLEMENT_QUEUES?: { payments: string; outbox: string };
   PAYMENT_EVENTS?: { send(message: PaymentMessage): Promise<unknown> };
@@ -120,11 +122,14 @@ const sameOrigin: MiddlewareHandler<ApiEnv> = async (c, next) => {
 
 export function apiRouter() {
   const app = new Hono<ApiEnv>().basePath("/api");
-  app.onError((error) => {
-    if (error instanceof ApiError) return problem(error.code);
-    if (error instanceof PaymentUnavailable) return problem("unavailable");
-    if (error instanceof HTTPException && error.status === 400) return problem("invalid_input");
-    return problem("internal_error");
+  app.onError((error, c) => {
+    let code: ProblemCode = "internal_error";
+    if (error instanceof ApiError) code = error.code;
+    else if (isOverloaded(error) || error instanceof PaymentUnavailable) code = "unavailable";
+    else if (error instanceof HTTPException && error.status === 400) code = "invalid_input";
+    const response = problem(code);
+    if (response.status >= 500) logFailure({ http: c, status: response.status }, error);
+    return response;
   });
   app.notFound(() => problem("not_found"));
   app.use("*", sameOrigin, bodyLimit({ maxSize: 64 * 1024, onError: () => problem("too_large") }));

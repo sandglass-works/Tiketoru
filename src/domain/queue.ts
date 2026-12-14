@@ -120,7 +120,7 @@ export function waitEstimate(snapshot: Snapshot, score: number, fraction: number
 }
 
 export type IssueResult =
-  | { state: "admitted"; issued: number; jti: string; kid: string }
+  | { state: "admitted"; joined: number; issued: number; jti: string; kid: string }
   | { state: Snapshot["state"] | "expired" | "unavailable" };
 export type QueueEntry = Rank & { joined: number; ends: number };
 export interface QueueAccess {

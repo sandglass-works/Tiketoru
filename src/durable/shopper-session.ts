@@ -1,3 +1,4 @@
+import { recordMetric, type MetricBindings } from "../domain/metrics.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import {
   HOLD_MS,
@@ -24,10 +25,10 @@ type SavedHold = {
 };
 
 /** @public 日程と会員の組ごとに、外部 RPC を待っている間も次の更新を並べておく。 */
-export class ShopperSession extends DurableObject {
+export class ShopperSession extends DurableObject<MetricBindings> {
   private readonly sql = this.ctx.storage.sql;
   private tail = Promise.resolve();
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: DurableObjectState, env: MetricBindings) {
     super(ctx, env);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS visits(id INTEGER PRIMARY KEY CHECK(id=1), idleUntil INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS admissions(jti TEXT PRIMARY KEY, requestKey TEXT UNIQUE, expiresAt INTEGER NOT NULL);
@@ -169,7 +170,10 @@ export class ShopperSession extends DurableObject {
         const holdId = performanceId + "." + crypto.randomUUID();
         this.ctx.storage.transactionSync(() => {
           const token = this.ctx.storage.kv.get<Admission>("queueAdmission");
-          if (!denied && token) this.ctx.storage.kv.put("admission:" + holdId, token.jti);
+          if (!denied && token) {
+            this.ctx.storage.kv.put("admission:" + holdId, token.jti);
+            if (token.joined !== undefined) this.ctx.storage.kv.put("joined:" + holdId, token.joined);
+          }
           this.sql.exec(
             "INSERT INTO reservations(requestKey,holdId,expiresAt,quantity,target,outcome,active) VALUES(?,?,?,?,?,?,?)",
             key,
@@ -203,6 +207,9 @@ export class ShopperSession extends DurableObject {
         outcome.code === "held" ? 1 : 0,
         key,
       );
+      if (outcome.code !== "held") this.ctx.storage.kv.delete("joined:" + row.holdId);
+      if (outcome.code === "held" || outcome.code === "seat_taken" || outcome.code === "sold_out")
+        recordMetric(this.env, outcome.code);
       return outcome;
     });
   }
@@ -244,11 +251,12 @@ export class ShopperSession extends DurableObject {
   private async releaseRow(row: SavedHold) {
     await changeSelection(JSON.parse(row.target) as Selection, row.holdId, row.part, "release");
     this.sql.exec("UPDATE reservations SET active=0 WHERE holdId=?", row.holdId);
+    this.ctx.storage.kv.delete("joined:" + row.holdId);
   }
 
-  ticketsIssued(holdId: string, notificationId: string) {
-    return this.enqueue(() =>
-      this.ctx.storage.transactionSync(() => {
+  ticketsIssued(holdId: string, notificationId: string, confirmedAt: number) {
+    return this.enqueue(() => {
+      const joined = this.ctx.storage.transactionSync(() => {
         const key = "issued:" + notificationId;
         if (this.ctx.storage.kv.get(key) === holdId) return;
         const row = this.reservation(holdId);
@@ -256,8 +264,12 @@ export class ShopperSession extends DurableObject {
         // 返金後に届いた通知で購入枠を復活させない。確定前に読まれた DB 枚数も withinLimit で補う。
         this.sql.exec("UPDATE reservations SET active=4 WHERE holdId=? AND active=3", holdId);
         this.ctx.storage.kv.put(key, holdId);
-      }),
-    );
+        const start = this.ctx.storage.kv.get<number>("joined:" + holdId);
+        this.ctx.storage.kv.delete("joined:" + holdId);
+        return start;
+      });
+      if (joined !== undefined) recordMetric(this.env, "join_to_confirm_ms", confirmedAt - joined);
+    });
   }
 
   async finishOrder(holdId: string) {

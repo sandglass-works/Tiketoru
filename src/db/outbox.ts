@@ -21,7 +21,7 @@ export async function notification(db: Database, id: string) {
     .innerJoin(users, eq(users.id, orders.userId))
     .where(eq(orders.id, orderId));
   if (!recipient) throw new Error("発券通知の宛先がありません");
-  return { id, orderId, topic, ...recipient };
+  return { id, orderId, topic, createdAt: row.createdAt, ...recipient };
 }
 
 export async function finishNotification(
