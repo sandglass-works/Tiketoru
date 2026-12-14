@@ -1,3 +1,4 @@
+import { queue } from "./queue.ts";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { exchangeCode, issueCode, revokeSession, SESSION_SECONDS } from "../db/member-auth.ts";
@@ -24,6 +25,7 @@ const app = apiRouter()
   })
   .route("/", catalog)
   .route("/", shopping)
+  .route("/", queue)
   .get("/health", (c) => c.json({ ok: true }))
   .post("/auth/login-codes", jsonInput(requestCode), async (c) => {
     const { email, turnstileToken } = c.req.valid("json");

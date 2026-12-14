@@ -72,14 +72,15 @@ export function memberCreate<T>(
 export function memberRpc<T>(
   permission: Permission,
   schema: z.ZodType<T>,
-  perform: (c: Context<ApiEnv>, input: T, key: string) => Promise<Response>,
+  perform: (c: Context<ApiEnv>, input: T, key: string, retrying: boolean) => Promise<Response>,
+  respond: (c: Context<ApiEnv>, response: Response) => Promise<Response> | Response = (_c, response) => response,
 ) {
   return createHandlers(permission, schema, async (c, input, { member, key, hash }) => {
     const claimed = await database(c, (db) => claimRequest(db, member.id, key, hash));
     if (claimed === "conflict") throw new ApiError("key_conflict");
-    if (claimed !== "pending") return restore(claimed);
-    const response = await perform(c, input, key);
+    if (typeof claimed !== "string") return respond(c, restore(claimed));
+    const response = await perform(c, input, key, claimed === "pending");
     const saved = await storable(response);
-    return restore(await database(c, (db) => finishRequest(db, member.id, key, saved)));
+    return respond(c, restore(await database(c, (db) => finishRequest(db, member.id, key, saved))));
   });
 }

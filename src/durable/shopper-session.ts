@@ -1,4 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, exports } from "cloudflare:workers";
 import {
   HOLD_MS,
   SHOPPING_IDLE_MS,
@@ -6,9 +6,11 @@ import {
   type HoldOutcome,
   type PurchaseCount,
   type Begin,
+  type Admission,
   type SeatBlock,
   type Selection,
 } from "../domain/shopping.ts";
+import { shardName } from "../domain/queue.ts";
 import { now } from "../lib/time.ts";
 import { freeSeats, initializeSeats, releaseSelection, remaining, reserveSelection } from "./shopping-inventory.ts";
 
@@ -43,39 +45,76 @@ export class ShopperSession extends DurableObject {
     return result;
   }
 
-  started(key: string) {
+  private async recoverStart(key: string) {
     const row = this.sql
       .exec<{ expiresAt: number }>("SELECT expiresAt FROM admissions WHERE requestKey=?", key)
       .toArray()[0];
-    return row ? new Date(row.expiresAt).toISOString() : null;
+    if (row) return new Date(row.expiresAt).toISOString();
+    // 区画での消費後に応答が途切れても、元の Cookie の期限に依らず同じ結果を復元できる。
+    const pending = this.ctx.storage.kv.get<Admission>("start:" + key);
+    if (!pending) return null;
+    const until = await this.queueShard(pending).consumedUntil(pending.member, pending.jti, key);
+    return until === null ? null : this.recordStart(key, pending, until);
   }
 
-  start(key: string, token: { jti: string; expiresAt: number }, paused: boolean): Promise<Begin> {
-    return this.enqueue(() =>
-      this.ctx.storage.transactionSync((): Begin => {
-        const saved = this.started(key);
-        if (saved) return { code: "started", expiresAt: saved };
-        const time = now().getTime();
-        if (
-          token.expiresAt <= time ||
-          this.sql.exec("SELECT 1 FROM admissions WHERE jti=?", token.jti).toArray().length
-        )
-          return { code: "not_admitted" };
-        if (paused) return { code: "sale_paused" };
-        const until = time + SHOPPING_IDLE_MS;
-        this.sql.exec("INSERT INTO admissions VALUES(?,?,?)", token.jti, key, until);
+  started(key: string) {
+    return this.enqueue(() => this.recoverStart(key));
+  }
+
+  private recordStart(key: string, token: Admission, until: number) {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("INSERT INTO admissions VALUES(?,?,?)", token.jti, key, until);
+      if (until > now().getTime()) {
         this.sql.exec("INSERT OR REPLACE INTO visits VALUES(1,?)", until);
-        return { code: "started", expiresAt: new Date(until).toISOString() };
-      }),
-    );
+        this.ctx.storage.kv.put("queueAdmission", token);
+      }
+      this.ctx.storage.kv.delete("start:" + key);
+    });
+    return new Date(until).toISOString();
   }
 
-  private touch(time: number) {
-    return (
-      this.sql
-        .exec("UPDATE visits SET idleUntil=? WHERE id=1 AND idleUntil>? RETURNING id", time + SHOPPING_IDLE_MS, time)
-        .toArray().length === 1
-    );
+  start(key: string, token: Admission, paused: boolean): Promise<Begin> {
+    return this.enqueue(async (): Promise<Begin> => {
+      const saved = await this.recoverStart(key);
+      if (saved) return { code: "started", expiresAt: saved };
+      const time = now().getTime();
+      if (token.expiresAt <= time || this.sql.exec("SELECT 1 FROM admissions WHERE jti=?", token.jti).toArray().length)
+        return { code: "not_admitted" };
+      if (paused) return { code: "sale_paused" };
+      this.ctx.storage.kv.put("start:" + key, token);
+      const result = await this.queueShard(token).consume(token.member, token.jti, key, time + SHOPPING_IDLE_MS);
+      if (result.code !== "started") {
+        this.ctx.storage.kv.delete("start:" + key);
+        return { code: result.code };
+      }
+      return { code: "started", expiresAt: this.recordStart(key, token, result.until) };
+    });
+  }
+
+  private queueShard(token: Admission) {
+    return exports.QueueShard.getByName(shardName(token.performance, token.shard));
+  }
+
+  /** 注文の確定・取りやめは、その購入が消費した jti の枠だけを返す。 */
+  finish(jti: string) {
+    return this.enqueue(async () => {
+      const token = this.ctx.storage.kv.get<Admission>("queueAdmission");
+      if (!token || token.jti !== jti) return;
+      this.sql.exec("DELETE FROM visits WHERE id=1");
+      await this.queueShard(token).finish(token.member, jti);
+      this.ctx.storage.kv.delete("queueAdmission");
+    });
+  }
+
+  private async touch(time: number) {
+    const active = this.sql.exec("SELECT 1 FROM visits WHERE id=1 AND idleUntil>?", time).toArray().length;
+    if (!active) return false;
+    const until = time + SHOPPING_IDLE_MS;
+    const token = this.ctx.storage.kv.get<Admission>("queueAdmission");
+    // 導入前に開始済みの購入も本人の無操作期限まで続けられる。
+    if (token && !(await this.queueShard(token).extend(token.member, token.jti, until))) return false;
+    this.sql.exec("UPDATE visits SET idleUntil=? WHERE id=1", until);
+    return true;
   }
   visit() {
     return this.enqueue(() => this.touch(now().getTime()));
@@ -96,10 +135,10 @@ export class ShopperSession extends DurableObject {
 
   /** DB から対象を引く前に入場を確かめる。受付済みの依頼は期限後も同じ処理を再開する。 */
   prepareHold(key: string): Promise<HoldOutcome | null> {
-    return this.enqueue(() => {
+    return this.enqueue(async () => {
       const row = this.byKey(key);
       if (row) return row.outcome === null ? null : (JSON.parse(row.outcome) as HoldOutcome);
-      return this.touch(now().getTime()) ? null : { code: "not_admitted" };
+      return (await this.touch(now().getTime())) ? null : { code: "not_admitted" };
     });
   }
 
@@ -122,7 +161,7 @@ export class ShopperSession extends DurableObject {
             time,
           )
           .toArray();
-        const denied = !this.touch(time)
+        const denied = !(await this.touch(time))
           ? "not_admitted"
           : !withinLimit(count, active, quantity)
             ? "limit_exceeded"

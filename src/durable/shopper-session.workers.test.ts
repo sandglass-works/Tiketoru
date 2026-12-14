@@ -5,12 +5,23 @@ import type { Selection } from "../domain/shopping.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { now } from "../lib/time.ts";
 
-function fixture() {
+async function fixture() {
   const performance = crypto.randomUUID(),
     member = crypto.randomUUID(),
     type = crypto.randomUUID();
   const shopper = exports.ShopperSession.getByName(JSON.stringify([performance, member]));
-  const token = { jti: crypto.randomUUID(), expiresAt: now().getTime() + 60000 };
+  const token = { member, performance, shard: 0, jti: crypto.randomUUID(), expiresAt: now().getTime() + 60000 };
+  const shard = exports.QueueShard.getByName(JSON.stringify([performance, 0]));
+  await runInDurableObject(shard, (_, ctx) => {
+    ctx.storage.kv.put("snapshot", { at: now().getTime(), state: "waiting" });
+    ctx.storage.sql.exec(
+      "INSERT INTO entries(member,ticket,score,bucket,joined,phase,until,jti) VALUES(?,?,0,0,0,'admitted',?,?)",
+      member,
+      crypto.randomUUID(),
+      token.expiresAt,
+      token.jti,
+    );
+  });
   const start = () => shopper.start(crypto.randomUUID(), token, false);
   const selection: Selection = {
     kind: "general",
@@ -36,7 +47,7 @@ function fixture() {
 }
 
 it("入場は1回だけ消費し、同じ要求の再送・一時停止・無操作期限を判定する", async () => {
-  const { shopper, token } = fixture();
+  const { shopper, token } = await fixture();
   const key = crypto.randomUUID();
   expect(await shopper.visit()).toBe(false);
   expect(await shopper.start(key, token, true)).toEqual({ code: "sale_paused" });
@@ -53,7 +64,7 @@ it("入場は1回だけ消費し、同じ要求の再送・一時停止・無操
 });
 
 it("同じ会員の別キーの並行要求は確定済み分を含む上限を守り、同じキーは再起動後も同じ応答になる", async () => {
-  const { shopper, start, hold, pool } = fixture();
+  const { shopper, start, hold, pool } = await fixture();
   await start();
   const keys = Array.from({ length: 6 }, () => crypto.randomUUID());
   const results = await Promise.all(keys.map(hold));
@@ -72,7 +83,7 @@ it("同じ会員の別キーの並行要求は確定済み分を含む上限を�
 });
 
 it("在庫の成功後に応答を失っても枚数を確保し続け、再送は同じ在庫を引き継ぐ", async () => {
-  const { shopper, start, hold, pool, performance, member } = fixture();
+  const { shopper, start, hold, pool, performance, member } = await fixture();
   await start();
   const first = await hold("first");
   if (first.code !== "held") throw new Error("在庫の成功が必要です");
@@ -89,7 +100,7 @@ it("在庫の成功後に応答を失っても枚数を確保し続け、再送�
 });
 
 it("指定席の区画をまたぐ競合では途中まで取れた席を戻し、最新の空席を返す", async () => {
-  const { shopper, start, performance, member } = fixture();
+  const { shopper, start, performance, member } = await fixture();
   await start();
   const a = { name: inventoryName(performance, "A", 0), seatIds: ["a"] };
   const b = { name: inventoryName(performance, "B", 0), seatIds: ["b", "c"] };
@@ -111,7 +122,7 @@ it("指定席の区画をまたぐ競合では途中まで取れた席を戻し�
 });
 
 it("期限ちょうどの仮押さえを本人の上限から外し、同じ枚数を取り直せる", async () => {
-  const { shopper, start, hold, pool } = fixture();
+  const { shopper, start, hold, pool } = await fixture();
   await start();
   const first = await hold("old");
   expect(first.code).toBe("held");
@@ -125,4 +136,41 @@ it("期限ちょうどの仮押さえを本人の上限から外し、同じ枚�
   expect((await hold("new")).code).toBe("held");
   expect((await pool.counts()).held).toBe(2);
   expect(await hold("old")).toEqual(first);
+});
+
+it("購入開始と訪問で同じ枠の無操作期限を更新し、期限を過ぎた枠は次の訪問で取り戻せない", async () => {
+  const { shopper, token, start } = await fixture();
+  await start();
+  const shard = exports.QueueShard.getByName(JSON.stringify([token.performance, token.shard]));
+  const expiry = () =>
+    runInDurableObject(
+      shard,
+      (_, ctx) =>
+        ctx.storage.sql.exec<{ until: number }>("SELECT until FROM entries WHERE jti=?", token.jti).one().until,
+    );
+  const initial = await expiry();
+  expect((await shard.report()).occupied).toBe(1);
+  expect(await shopper.visit()).toBe(true);
+  expect(await expiry()).toBeGreaterThanOrEqual(initial);
+  await runInDurableObject(shard, (_, ctx) => {
+    ctx.storage.sql.exec("UPDATE entries SET until=0 WHERE jti=?", token.jti);
+  });
+  expect((await shard.report()).occupied).toBe(0);
+  expect(await shopper.visit()).toBe(false);
+  expect((await shard.report()).occupied).toBe(0);
+});
+
+it("区画で消費して購入記録を保存する前に中断しても、同じキーから最初の開始結果を復元する", async () => {
+  const { shopper, token } = await fixture();
+  const key = crypto.randomUUID();
+  const shard = exports.QueueShard.getByName(JSON.stringify([token.performance, token.shard]));
+  await runInDurableObject(shopper, (_, ctx) => {
+    ctx.storage.kv.put("start:" + key, token);
+  });
+  const until = now().getTime() + 60000;
+  expect(await shard.consume(token.member, token.jti, key, until)).toEqual({ code: "started", until });
+  await evictDurableObject(shopper);
+  expect(await shopper.started(key)).toBe(new Date(until).toISOString());
+  expect(await shopper.visit()).toBe(true);
+  expect((await shard.report()).occupied).toBe(1);
 });

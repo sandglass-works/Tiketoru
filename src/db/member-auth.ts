@@ -18,7 +18,7 @@ function codeDigest(secret: string, id: string, code: string) {
     .digest();
 }
 
-const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 async function latestChallenge(tx: Transaction, email: string) {
   // 新規会員ではロックする行がまだ無い。citext の比較と同じ宛先の発行・照合を順に通す。
@@ -89,13 +89,17 @@ export async function exchangeCode(db: Database, email: string, code: string, se
   });
 }
 
-export async function currentMember(db: Database, token: string) {
+export async function currentSession(db: Database, token: string) {
   const [member] = await db
-    .select(memberFields)
+    .select({ member: memberFields, expiresAt: sessions.expiresAt })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
     .where(and(eq(sessions.tokenHash, tokenHash(token)), gt(sessions.expiresAt, now())));
   return member;
+}
+
+export async function currentMember(db: Database, token: string) {
+  return (await currentSession(db, token))?.member;
 }
 
 export async function revokeSession(db: Database, token: string) {

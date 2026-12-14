@@ -22,3 +22,6 @@ export const PAYMENT_STATUSES = [
 export const PAYMENT_PROVIDERS = ["mock", "stripe"] as const;
 export const TICKET_STATUSES = ["valid", "used", "void"] as const;
 export const HOLD_STATES = ["held", "sold", "released", "expired", "void", "unavailable", "sold_out"] as const;
+
+export type QueueState = "before_sale" | "waiting" | "admitted" | "paused" | "sold_out" | "closed";
+export type QueuePhase = "waiting" | "reserved" | "admitted" | "consumed" | "finished";

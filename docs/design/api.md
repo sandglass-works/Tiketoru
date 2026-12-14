@@ -54,6 +54,9 @@
 
 `state` は `before_sale`（受付中・開始前）・`waiting`・`admitted`・`paused`・`sold_out`・`closed`。
 
+参加 POST は会員のログイン Cookie と UUID の `Idempotency-Key` を受け付ける。整理券を再発行しても順番は変わらない。期限切れや購入終了後に再参加すると、新しい整理券で並び直す。
+待機中の GET は整理券とログイン Cookie を照合する。入場 Cookie の発行時に、サーバー側でもセッションの失効を確認する。集計の写しが10秒を超えて古い間は 503 と `Retry-After` を返す。
+
 ### 購入（入場トークンが要る）
 
 | メソッドとパス | 内容 |
@@ -64,7 +67,7 @@
 | `POST /api/performances/{performanceId}/holds` | 仮押さえ。指定席は `{ seats: [seatId…] }`、自由席は `{ ticketTypeId, quantity }` |
 | `DELETE /api/holds/{holdId}` | 仮押さえを手放す → 204 |
 
-開発・テストでは、ログインした会員が `POST /api/performances/{performanceId}/test-admission` に JSON の `{}` を送ると、入場 Cookie が発行される（204）。続いて `…/shopping` に `{}` と `Idempotency-Key` を送る。入場トークンは5分以内に1回消費でき、購入中の状態は10分間の無操作で切れる。新しい入場の一時停止中も購入中の会員は続けられる。
+待合室の GET が `admitted` と入場 Cookie を返したら、`…/shopping` に `{}` と `Idempotency-Key` を送る。入場トークンは発行から5分以内に1回消費でき、購入中の状態は10分間の無操作で切れる。一時停止中も購入中の会員は続けられる。
 
 `GET …/sections` は指定席の `sections: [{ sectionId, available }]` と自由席の `general: [{ ticketTypeId, available }]` を返す。`GET …/seats` の `availableSeats` は座席 ID の配列。入場を確認した後、会員情報を含まない空席の写しを拠点で1秒共有する。
 

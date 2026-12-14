@@ -8,13 +8,17 @@ const verification = z.object({
   "error-codes": z.array(z.string()).optional(),
 });
 
-export async function verifyTurnstile(env: ApiBindings, token: string) {
+export async function verifyTurnstile(env: ApiBindings, token: string, action = env.TURNSTILE_ACTION, key?: string) {
   if (!env.TURNSTILE_SECRET || !env.TURNSTILE_HOSTNAME) throw new ApiError("unavailable");
   let result: z.infer<typeof verification>;
   try {
     const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
-      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token }),
+      body: new URLSearchParams({
+        secret: env.TURNSTILE_SECRET,
+        response: token,
+        ...(key ? { idempotency_key: key } : {}),
+      }),
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error("検証サービスが応答できません");
@@ -28,6 +32,6 @@ export async function verifyTurnstile(env: ApiBindings, token: string) {
     )
   )
     throw new ApiError("unavailable");
-  if (!result.success || result.hostname !== env.TURNSTILE_HOSTNAME || (result.action ?? "") !== env.TURNSTILE_ACTION)
+  if (!result.success || result.hostname !== env.TURNSTILE_HOSTNAME || (result.action ?? "") !== action)
     throw new ApiError("forbidden");
 }
