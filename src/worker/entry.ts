@@ -9,6 +9,11 @@ export default {
       request,
       {
         ...env,
+        queueRuntime: {
+          colo: String(request.cf?.colo ?? "local"),
+          shard: (name) => exports.QueueShard.getByName(name),
+          cache: () => caches.open("queue-frontier"),
+        },
         shoppingRuntime: {
           shopper: (name) => exports.ShopperSession.getByName(name),
           cache: () => caches.open("seat-availability"),
@@ -26,3 +31,8 @@ export { ShopperSession } from "../durable/shopper-session.ts";
 export { SeatSection } from "../durable/seat-section.ts";
 /** @public cf が自由席の分割を束縛する。 */
 export { StockPool } from "../durable/stock-pool.ts";
+
+/** @public 待合室の区画。 */
+export { QueueShard } from "../durable/queue-shard.ts";
+/** @public 日程単位の集計。 */
+export { QueueCoordinator } from "../durable/queue-coordinator.ts";

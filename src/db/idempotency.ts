@@ -14,7 +14,7 @@ export async function claimRequest(db: Database | Transaction, userId: string, k
     .values({ userId, key, requestHash })
     .onConflictDoNothing()
     .returning({ key: idempotencyKeys.key });
-  if (claimed) return "pending";
+  if (claimed) return "new";
   const [row] = await db.select().from(idempotencyKeys).where(matchKey(userId, key));
   if (!row) throw new Error("受付済みのキーを取得できません");
   if (row.requestHash !== requestHash) return "conflict";
@@ -47,7 +47,7 @@ export async function runOnce(
   return db.transaction(async (tx) => {
     const claimed = await claimRequest(tx, userId, key, requestHash);
     if (claimed === "conflict") return null;
-    if (claimed !== "pending") return claimed;
+    if (typeof claimed !== "string") return claimed;
     return finishRequest(tx, userId, key, await perform(tx));
   });
 }

@@ -52,6 +52,8 @@ export default defineConfig(({ mode }) => {
   const namespace = local ? "1" : process.env["MEMBER_LIMIT_NAMESPACE"];
   const sharedExports = {
     ProviderGate: exports.durableObject({ storage: "sqlite" }),
+    QueueShard: exports.durableObject({ storage: "sqlite" }),
+    QueueCoordinator: exports.durableObject({ storage: "sqlite" }),
     ShopperSession: exports.durableObject({ storage: "sqlite" }),
     SeatSection: exports.durableObject({ storage: "sqlite" }),
     StockPool: exports.durableObject({ storage: "sqlite" }),
@@ -70,7 +72,7 @@ export default defineConfig(({ mode }) => {
         ADMISSION_KEYS: local
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))
           : bindings.secret(),
-        ...(local ? { LOCAL_ADMISSION: bindings.text("enabled") } : {}),
+        QUEUE_TURNSTILE_ACTION: bindings.text(local ? "" : "queue"),
         PAYMENT_LIMITS: bindings.text(process.env["PAYMENT_LIMITS"] ?? "{}"),
         ...(environment.mockPayment
           ? {

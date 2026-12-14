@@ -1,3 +1,4 @@
+import type { QueueAccess } from "../domain/queue.ts";
 import type { Shopper } from "../domain/shopping.ts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -9,16 +10,22 @@ import { PaymentUnavailable } from "../payments/provider.ts";
 import { withDatabase, type Database } from "../db/connection.ts";
 import type { Member } from "../db/member-auth.ts";
 
+type CacheAccess = {
+  match(key: string): Promise<Response | undefined>;
+  put(key: string, response: Response): Promise<void>;
+};
 export interface ApiBindings extends PaymentBindings {
   shoppingRuntime?: {
     shopper(name: string): Shopper;
-    cache(): Promise<{
-      match(key: string): Promise<Response | undefined>;
-      put(key: string, response: Response): Promise<void>;
-    }>;
+    cache(): Promise<CacheAccess>;
+  };
+  queueRuntime?: {
+    colo: string;
+    shard(name: string): QueueAccess;
+    cache(): Promise<CacheAccess>;
   };
   ADMISSION_KEYS?: string;
-  LOCAL_ADMISSION?: string;
+  QUEUE_TURNSTILE_ACTION?: string;
   HYPERDRIVE?: { connectionString: string };
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   MAIL_MODE: string;
@@ -29,7 +36,7 @@ export interface ApiBindings extends PaymentBindings {
 }
 export interface ApiEnv {
   Bindings: ApiBindings;
-  Variables: { member: Member; sessionToken: string };
+  Variables: { member: Member; sessionToken: string; sessionExpires: number };
 }
 
 const problems = {

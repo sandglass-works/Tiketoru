@@ -56,3 +56,19 @@ export async function readPerformance(db: Database, id: string) {
     first && { ...first.performance, venue: first.venue, ticketTypes: rows.flatMap((row) => row.ticketType ?? []) }
   );
 }
+
+export async function queueSettings(db: Database, id: string) {
+  const [row] = await db
+    .select({ ...schedule, rate: performances.admissionPerSecond, maximum: performances.maxActiveShoppers })
+    .from(performances)
+    .where(and(eq(performances.id, id), published));
+  if (!row || row.status === "draft") return null;
+  return {
+    performance: id,
+    status: row.status,
+    starts: row.saleStartsAt.getTime(),
+    ends: row.saleEndsAt.getTime(),
+    rate: row.rate,
+    maximum: row.maximum,
+  };
+}

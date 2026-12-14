@@ -36,6 +36,7 @@ export function receipt(holdId: string, expiresAt: number, selection: Selection)
   };
 }
 
+export type Admission = { jti: string; expiresAt: number; performance: string; member: string; shard: number };
 export type Begin = { code: "started"; expiresAt: string } | { code: "not_admitted" | "sale_paused" };
 export type SectionSize = { sectionId: string; size: number };
 export type GeneralType = { ticketTypeId: string; quota: number | null };
@@ -48,7 +49,7 @@ type Availability = {
 export interface Shopper {
   prepareHold(key: string): Promise<HoldOutcome | null>;
   started(key: string): Promise<string | null>;
-  start(key: string, token: { jti: string; expiresAt: number }, paused: boolean): Promise<Begin>;
+  start(key: string, token: Admission, paused: boolean): Promise<Begin>;
   visit(): Promise<boolean>;
   sections(performanceId: string, groups: SectionSize[], types: GeneralType[]): Promise<Availability>;
   seats(blocks: SeatBlock[]): Promise<string[]>;

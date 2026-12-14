@@ -41,7 +41,7 @@ dbTest("RPC 受付後の中断を同じキーで再開し、並行した完了�
     key = randomUUID();
   await db.query("INSERT INTO users (id,email) VALUES ($1,$2)", [userId, "replay@example.com"]);
   const connection = drizzle(db);
-  expect(await claimRequest(connection, userId, key, "first")).toBe("pending");
+  expect(await claimRequest(connection, userId, key, "first")).toBe("new");
   await withPeer(db, async (peer) => {
     const other = drizzle(peer);
     expect(await claimRequest(other, userId, key, "different")).toBe("conflict");
