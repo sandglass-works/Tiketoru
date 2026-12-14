@@ -6,7 +6,7 @@ import { z } from "zod";
 import type {} from "../../tests/db/worker-context.ts";
 import { withDatabase, type Database } from "../db/connection.ts";
 import { issueCode, exchangeCode } from "../db/member-auth.ts";
-import { performances, ticketTypes } from "../db/schema/catalog.ts";
+import { events, performances, ticketTypes } from "../db/schema/catalog.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { issueAdmission, readAdmission } from "./admission.ts";
 import { SESSION_COOKIE } from "./member.ts";
@@ -137,9 +137,11 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         .from(performances)
         .where(eq(performances.eventId, "00000000-0000-4000-8000-000000000002"));
       if (!sample) throw new Error("自由席の日程が必要です");
-      const performanceId = crypto.randomUUID(),
+      const eventId = crypto.randomUUID(),
+        performanceId = crypto.randomUUID(),
         ticketTypeId = crypto.randomUUID();
-      await db.insert(performances).values({ ...sample, id: performanceId, perAccountLimit: 3 });
+      await db.insert(events).values({ id: eventId, name: "自由席の購入上限の確認" });
+      await db.insert(performances).values({ ...sample, eventId, id: performanceId, perAccountLimit: 3 });
       await db
         .insert(ticketTypes)
         .values({ id: ticketTypeId, performanceId, kind: "general", priceYen: 3500, sold: 0, quota: 3 });
