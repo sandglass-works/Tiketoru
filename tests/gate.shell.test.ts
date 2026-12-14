@@ -49,3 +49,10 @@ it("工程ごとにログと終了コードを残す", () => {
   expect(readFileSync(join(logdir, "out.log"), "utf8")).toBe("hello\n");
   expect(readFileSync(join(logdir, "out.rc"), "utf8").trim()).toBe("3");
 });
+
+it.each([0, 3])("工程が終了コード %i のときも所要時間の要約を表示する", (status) => {
+  const r = lane(`step test sh -c 'echo "wt:new 残り 3500ms" >"$GATE_TIMING_FILE"; echo detail; exit ${status}'`);
+  expect(r.status).toBe(status);
+  expect(r.stdout).toContain("wt:new 残り 3500ms");
+  expect(r.stdout).not.toContain("detail");
+});

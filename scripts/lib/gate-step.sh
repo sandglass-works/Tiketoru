@@ -1,6 +1,7 @@
 # 品質ゲート（scripts/gate.sh）のレーンが1工程ずつ回す部品。bash で source して使う。
 #
 #   LOGDIR=<工程ごとのログ（<名前>.log）と終了コード（<名前>.rc）の置き場>
+#   GATE_TIMING_FILE は工程ごとの要約の書込先。コマンドが要約を書いたときだけ step が表示する。
 #   step <名前> <コマンド…>   … 1工程を回して ✔／✘ を1行出す。戻り値は工程の終了コード
 #
 # ## 中の変数は必ず local にする
@@ -12,15 +13,19 @@
 
 step() {
   local step_name=$1 step_start step_sec step_rc=0
+  local timing_file="$LOGDIR/$step_name.timing"
   shift
   step_start=$(date +%s)
-  "$@" >"$LOGDIR/$step_name.log" 2>&1 || step_rc=$?
+  GATE_TIMING_FILE="$timing_file" "$@" >"$LOGDIR/$step_name.log" 2>&1 || step_rc=$?
   step_sec=$(($(date +%s) - step_start))
   echo "$step_rc" >"$LOGDIR/$step_name.rc"
   if [ "$step_rc" -eq 0 ]; then
     printf '  ✔ %-14s %3ds\n' "$step_name" "$step_sec"
   else
     printf '  ✘ %-14s %3ds  (終了コード %s)\n' "$step_name" "$step_sec" "$step_rc"
+  fi
+  if [ -f "$timing_file" ]; then
+    cat "$timing_file"
   fi
   return "$step_rc"
 }

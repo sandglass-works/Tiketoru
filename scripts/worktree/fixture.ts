@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHILD_TIMEOUT_MS, childEnv } from "../../tests/lib/child-env.ts";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
+import { onTestFinished } from "vitest";
 import { PORT_FILE } from "./layout.ts";
 
 export const CLI = join(REPO_ROOT, "scripts/worktree/cli.ts");
@@ -32,6 +33,7 @@ export function run(
   extra: Record<string, string> = {},
   input?: string,
 ) {
+  const started = performance.now();
   const r = spawnSync(cmd, args, {
     cwd,
     env: childEnv({
@@ -45,7 +47,16 @@ export function run(
     timeout: CHILD_TIMEOUT_MS,
     ...(input === undefined ? {} : { input }),
   });
-  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+  const elapsedMs = Math.round(performance.now() - started);
+  if (r.error) {
+    const operation = cmd === process.execPath ? args[1] : cmd;
+    const reason = "code" in r.error && r.error.code === "ETIMEDOUT" ? "打ち切り" : "起動失敗";
+    throw new Error(
+      `${operation} の子プロセスを実行できません（${reason}、${elapsedMs}ms、制限 ${CHILD_TIMEOUT_MS}ms）`,
+      { cause: r.error },
+    );
+  }
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, elapsedMs };
 }
 
 export function git(cwd: string, ...args: string[]): string {
@@ -54,8 +65,15 @@ export function git(cwd: string, ...args: string[]): string {
   return r.stdout.trim();
 }
 
-export const cli = (cwd: string, args: readonly string[], extra: Record<string, string> = {}, input?: string) =>
-  run(cwd, process.execPath, [CLI, ...args], extra, input);
+export const cli = (cwd: string, args: readonly string[], extra: Record<string, string> = {}, input?: string) => {
+  const r = run(cwd, process.execPath, [CLI, ...args], extra, input);
+  if (args[0] === "new" && r.status === 0) {
+    onTestFinished(({ task }) => {
+      task.meta.wtNewMs = Math.max(task.meta.wtNewMs ?? 0, r.elapsedMs);
+    });
+  }
+  return r;
+};
 
 /** origin（bare）と、それを clone したメインの作業場所。 */
 export function fixture() {

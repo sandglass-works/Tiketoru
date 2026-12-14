@@ -17,7 +17,17 @@ import { childEnv } from "../../tests/lib/child-env.ts";
 // 修正後の手元の混雑時は子が最大0.91秒。8倍の約7.3秒に余裕を取り、端末 CLI の起動だけ12秒まで待つ。
 const CLI_TIMEOUT_MS = 12_000;
 
-it("端末 CLI が初期設定し、読取を永続化して送信失敗後も同じ ID で同期する", async () => {
+it("端末 CLI が初期設定し、読取を永続化して送信失敗後も同じ ID で同期する", async ({ task }) => {
+  const operations: string[] = [];
+  task.meta.gateOperations = operations;
+  async function timed<T>(name: string, call: () => Promise<T>): Promise<T> {
+    const started = performance.now();
+    try {
+      return await call();
+    } finally {
+      operations.push(`${name} ${Math.round(performance.now() - started)}ms`);
+    }
+  }
   const root = await mkdtemp(join(tmpdir(), "gate-cli-"));
   const performanceId = crypto.randomUUID();
   const script = join(import.meta.dirname, "cli.ts");
@@ -28,13 +38,17 @@ it("端末 CLI が初期設定し、読取を永続化して送信失敗後も�
         process.execPath,
         [...nodeArgs, script, ...args],
         { cwd: root, env: childEnv(), timeout: CLI_TIMEOUT_MS },
-        (error, output) => (error ? reject(error) : resolve(output)),
+        (error, output) => {
+          if (error?.killed) reject(new Error(`${args[0]} を打ち切り（制限 ${CLI_TIMEOUT_MS}ms）`, { cause: error }));
+          else if (error) reject(error);
+          else resolve(output);
+        },
       );
       child.stdin?.end(input);
     });
   }
   try {
-    await cli(["setup", "--performance", performanceId], "", true);
+    await timed("setup", () => cli(["setup", "--performance", performanceId], "", true));
     // このテストが空の一時ディレクトリに発行した設定で、Worker と端末を別プロセスとして扱う。
     const serverSettings = parseEnv(await readFile(join(root, "scratch/gate/worker.env"), "utf8"));
     const raw = serverSettings["TICKET_KEYS"];
@@ -68,7 +82,8 @@ it("端末 CLI が初期設定し、読取を永続化して送信失敗後も�
       await once(server, "listening");
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("端末の接続先が必要です");
-      const run = (command: string, qr = "") => cli([command, "--origin", "http://127.0.0.1:" + address.port], qr);
+      const run = (command: string, qr = "") =>
+        timed(command, () => cli([command, "--origin", "http://127.0.0.1:" + address.port], qr));
       await run("keys");
       await expect(run("read", qr)).resolves.toContain("読取を受け付けました");
       await expect(run("read", qr)).rejects.toThrow("読取済み");
@@ -78,10 +93,10 @@ it("端末 CLI が初期設定し、読取を永続化して送信失敗後も�
       expect(received).toHaveLength(2);
       expect(received[0]).toBe(received[1]);
     } finally {
-      await server[Symbol.asyncDispose]();
+      await timed("HTTP 終了", () => server[Symbol.asyncDispose]());
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await timed("ファイル削除", () => rm(root, { recursive: true, force: true }));
   }
   // 7回の起動・HTTP・後片づけは手元で最大2.64秒。8倍の約21秒にキューの負荷変動を見込む。
 }, 60_000);
