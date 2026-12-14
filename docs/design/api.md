@@ -120,6 +120,22 @@
 | `GET /api/gate/keys` | 入場口が QR の署名を確かめるための公開鍵（鍵の ID つき） |
 | `POST /api/gate/scans` | 入場口が使用済みのチケットをまとめて送る（入場口の端末の認証が要る） |
 
+一覧は `{ tickets: [...] }` で、各要素に `ticketId`・`performanceId`・`ticketTypeId`・`seatId`（自由席は null）・`status` を含む。本人の詳細には `qr` が加わる。値は `valid` なら署名済みの文字列、`used`・`void` なら null。他の会員のチケットは404。
+
+端末は `GET /api/gate/keys` の公開 JWK セットを保存し、読取時に署名・用途・担当日程と端末内の使用済み記録を照合する。同期時は同一オリジンの JSON POST に `Authorization: Bearer <端末UUID>.<資格情報>` を付ける。サーバーが資格情報から端末と日程を特定する。
+
+送信する JSON は `{ scans: [{ scanId, scannedAt, qr }, ...] }`。1回に1〜32件、`scanId` は読取ごとの UUID、`scannedAt` は UTC ミリ秒の ISO 8601 形式。応答は入力順の `{ results: [{ scanId, result }, ...] }`。通信が途切れたら同じ内容で再送する。
+
+| `result` | 集約した結果 |
+| --- | --- |
+| `accepted` | 有効なチケットを使用済みにした |
+| `duplicate` | 別の読取が既にこのチケットを使用済みにした |
+| `void` | 返金で無効になっている |
+| `invalid` | 署名・日程・チケットを確認できなかった |
+| `conflict` | 同じ端末が同じ読取 ID で別の内容を送った |
+
+`gate_scans` は端末 ID と読取 ID を組にして結果を保存する。同じ内容の再送には最初の結果を返す。複数の端末が同じ QR を読んだときは DB が使用済みにした順で決まる。端末の時計は読取記録に使う。
+
 ### 運営
 
 公演と席種の登録、販売の一時停止と再開、返金。運営の認証（Cloudflare Access の後ろに置く）と監査ログを伴う。詳しくは実装の段で決める（#36）。

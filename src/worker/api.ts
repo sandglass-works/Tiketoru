@@ -29,6 +29,8 @@ export interface ApiBindings extends PaymentBindings {
     cache(): Promise<CacheAccess>;
   };
   ADMISSION_KEYS?: string;
+  TICKET_KEYS?: string;
+  GATE_DEVICES?: string;
   QUEUE_TURNSTILE_ACTION?: string;
   HYPERDRIVE?: { connectionString: string };
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -40,7 +42,12 @@ export interface ApiBindings extends PaymentBindings {
 }
 export interface ApiEnv {
   Bindings: ApiBindings;
-  Variables: { member: Member; sessionToken: string; sessionExpires: number };
+  Variables: {
+    member: Member;
+    sessionToken: string;
+    sessionExpires: number;
+    gate: { deviceId: string; performanceId: string };
+  };
 }
 
 const problems = {
@@ -52,6 +59,7 @@ const problems = {
   order_conflict: [409, "注文の現在の状態では決済を開始できません"],
   invalid_input: [400, "入力を確認してください"],
   unauthenticated: [401, "ログインが必要です"],
+  device_unauthenticated: [401, "入場口の端末を認証できません"],
   invalid_code: [401, "ログインコードを確認できません"],
   forbidden: [403, "この操作は許可されていません"],
   not_found: [404, "見つかりません"],

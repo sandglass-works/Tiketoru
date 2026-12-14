@@ -77,6 +77,8 @@ export default defineConfig(({ mode }) => {
         SETTLEMENT_QUEUES: bindings.json({ payments: paymentName, outbox: outboxName }),
         PAYMENT_EVENTS: bindings.queue<{ eventId: string } | { paymentId: string }>({ name: paymentName }),
         OUTBOX_QUEUE: bindings.queue<{ outboxId: string }>({ name: outboxName }),
+        TICKET_KEYS: bindings.secret(),
+        GATE_DEVICES: bindings.secret(),
         ADMISSION_KEYS: local
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))
           : bindings.secret(),

@@ -30,6 +30,7 @@
     "guard": "node scripts/public-guard/cli.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "gate:device": "node scripts/gate/cli.ts",
     "gate": "bash scripts/gate.sh",
     "prepare": "husky",
     "github:check": "node scripts/github-settings/check.ts",

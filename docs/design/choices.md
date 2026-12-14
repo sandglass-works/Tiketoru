@@ -33,7 +33,7 @@
 | API のルーティング | Hono | Workers で動き、ミドルウェアで入口（認証・入力の検査・エラーの形）を1箇所に寄せられる | #3・#5 |
 | 入力の検査 | zod | 境界での解析を1箇所に寄せ、型と検査を同じ定義から出す | #3 |
 | DB の操作とマイグレーション | Drizzle ORM・drizzle-kit。ドライバは `pg` | `pg` は Hyperdrive が推奨するドライバ。Drizzle は TS の許可値から CHECK を含む SQL を生成・保存できる。Kysely は migration を個別に記述し、直接 SQL と `pg` では適用履歴も別に管理する | #3・#17・#26 |
-| トークン（JWS） | jose | Workers の Web Crypto 上で入場 Cookie の署名・検証を行い、鍵の ID・用途・会員・期限を照合できる | #3・#30 |
+| トークン（JWS） | jose | Workers の Web Crypto 上で入場 Cookie の署名・検証を行い、鍵の ID・用途・会員・期限を照合できる。チケットは同じライブラリで Ed25519 署名を付け、入場口は公開鍵だけで検証する | #3・#30・#35 |
 | 画面 | React・TanStack Router・TanStack Query | 本人ごとに動く画面で SSR の利点が小さい。パスと検索の引数を型で検査し、問い合わせの間隔と再試行を宣言的に書く（[tech-stack.md](tech-stack.md) の2） | #3 |
 | 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない | #3・#5 |
 | テスト | Vitest・`@cloudflare/vitest-plugin`・Vitest のブラウザモード（Playwright） | 層ごとに同じ道具で回せる。Durable Objects・Queues を手元で再現できる | #3・#8・#17 |
@@ -51,6 +51,7 @@
 | 決済通知と outbox の再配送 | Cloudflare Queues の個別 ack・retry と DLQ | DB に残した行 ID を送り、処理を完了したメッセージから ack する。DB 記録後の投入失敗も同じ ID で再開できる | #33 |
 | 模擬決済の通知署名と再送 | Web Crypto の HMAC と `AbortSignal.timeout` | 生本文と時刻を検証する。p-retry でも受付の有無は判定できないため、未受付と確認できた一時失敗だけ同じキーで1回再送する。Stripe 公式 SDK の署名検証は #40 で扱う | #32 |
 | 待合室の乱択と境界の写し | Web Crypto の一様乱数・SHA-256、Workers Cache API | 順番と人数の計算は純関数にし、日程の共有情報を拠点で1秒保持する。署名には選定済みの jose を使う | #31 |
+| 入場口のオフライン記録 | Node 標準の `node:sqlite` | 読取をディスクに保存して端末内の重複を一意制約で防ぐ。再起動後も同じ読取 ID で同期できる | #35 |
 | 仮押さえ・在庫の期限 | Durable Objects の SQLite・`transactionSync`・アラーム | 区画内の期限判定と更新を一緒に確定できる。分割間の自由席は移送 ID と移動元別の累計を保存する | #29 |
 | メールのコードと DB セッション | `node:crypto` の一様乱数・HMAC・定数時間比較・ハッシュ、Hono の Cookie、PostgreSQL のトランザクション | Better Auth の Email OTP も比較した。既存の3表でコード消費・初回の会員作成・セッション発行を一度に確定でき、4つの API とハッシュだけを持つ保存形式に合う。ログイン手段を増やすときに再比較する | #26・#27 |
 | 認証済み API の流量制限 | Workers の Rate Limiting 束縛 | 会員 ID ごとの大まかな上限は拠点のカウンタで足りる。コード照合の5回は DB で守る | #27 |

@@ -50,3 +50,32 @@ rm "$jar"
 ```
 
 コード送信は202、コード交換とログアウトは204、本人照会は200と本人の ID・メールを返す。本番のメール送信は #54 で接続し、それまではコード発行を503で閉じる。
+
+### 手元でチケットを読み取る
+
+データを投入した日程の UUID を使い、作業中の worktree で1回 `pnpm gate:device setup --performance <日程UUID>` を実行する。Worker の署名鍵と、入場口の端末1台の資格情報を別々のファイルに作る。既存の設定には上書きしない。
+
+DB の接続先を設定したシェルで、次のように Worker の設定を渡して開発サーバーを起動する。
+
+```sh
+(set -a; . ./scratch/gate/worker.env; pnpm dev)
+```
+
+同じ worktree の別のシェルで、端末に公開鍵を保存する。
+
+```sh
+set -a
+. ./scratch/gate/device.env
+set +a
+pnpm gate:device keys
+```
+
+ログインした会員の `GET /api/me/tickets` でチケットを選ぶ。詳細 API の `qr` 文字列を読取機からの入力として標準入力に渡す。例えば会員の Cookie ファイルが `$jar`、有効なチケット ID が `$ticket_id` の場合は次のように試せる。
+
+```sh
+origin="http://localhost:$(cat .dev-port)"
+curl -fsS -b "$jar" "$origin/api/tickets/$ticket_id" | jq -er '.qr' | pnpm -s gate:device read
+pnpm gate:device sync
+```
+
+`read` は通信せずに署名と日程を確認し、SQLite に読取を記録する。回線が戻ったら `sync` でまとめて送る。`accepted` が返ったチケットは会員の一覧で `used` になる。応答を失っても同じ端末から `sync` をやり直せる。鍵の入れ替え時は発券側が切り替わる前に `keys` をもう一度実行する。

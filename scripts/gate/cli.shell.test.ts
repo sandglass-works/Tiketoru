@@ -1,0 +1,82 @@
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { text } from "node:stream/consumers";
+import { tokenHash } from "../../src/db/member-auth.ts";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
+import { expect, it } from "vitest";
+import { z } from "zod";
+import { issueQr, ticketKeys } from "../../src/worker/ticket-keys.ts";
+import { scanInput } from "../../src/domain/ticket-qr.ts";
+import { childEnv, CHILD_TIMEOUT_MS } from "../../tests/lib/child-env.ts";
+
+it("端末 CLI が初期設定し、読取を永続化して送信失敗後も同じ ID で同期する", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gate-cli-"));
+  const performanceId = crypto.randomUUID();
+  const script = join(import.meta.dirname, "cli.ts");
+  function cli(args: string[], input = "", setup = false) {
+    const nodeArgs = setup ? [] : ["--env-file=scratch/gate/device.env"];
+    return new Promise<string>((resolve, reject) => {
+      const child = execFile(
+        process.execPath,
+        [...nodeArgs, script, ...args],
+        { cwd: root, env: childEnv(), timeout: CHILD_TIMEOUT_MS },
+        (error, output) => (error ? reject(error) : resolve(output)),
+      );
+      child.stdin?.end(input);
+    });
+  }
+  try {
+    await cli(["setup", "--performance", performanceId], "", true);
+    // このテストが空の一時ディレクトリに発行した設定で、Worker と端末を別プロセスとして扱う。
+    const serverSettings = parseEnv(await readFile(join(root, "scratch/gate/worker.env"), "utf8"));
+    const raw = serverSettings["TICKET_KEYS"];
+    const qr = await issueQr(raw, { ticketId: crypto.randomUUID(), performanceId });
+    const { jwks } = ticketKeys(raw);
+    const received: string[] = [];
+    const [device] = z
+      .tuple([z.object({ deviceId: z.uuid(), hash: z.string() })])
+      .parse(JSON.parse(serverSettings["GATE_DEVICES"] ?? ""));
+    const server = createServer((req, res) => {
+      if (req.url === "/api/gate/keys") return void res.end(JSON.stringify(jwks));
+      const [prefix, token] = req.headers.authorization?.split(".") ?? [];
+      if (
+        req.url !== "/api/gate/scans" ||
+        prefix !== "Bearer " + device.deviceId ||
+        !token ||
+        tokenHash(token) !== device.hash
+      )
+        return void res.writeHead(401).end();
+      void text(req)
+        .then((input) => {
+          received.push(input);
+          if (received.length === 1) return void res.writeHead(503).end();
+          const { scans } = z.object({ scans: z.array(scanInput) }).parse(JSON.parse(input));
+          res.end(JSON.stringify({ results: scans.map(({ scanId }) => ({ scanId, result: "accepted" })) }));
+        })
+        .catch(() => res.writeHead(400).end());
+    });
+    try {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("端末の接続先が必要です");
+      const run = (command: string, qr = "") => cli([command, "--origin", "http://127.0.0.1:" + address.port], qr);
+      await run("keys");
+      await expect(run("read", qr)).resolves.toContain("読取を受け付けました");
+      await expect(run("read", qr)).rejects.toThrow("読取済み");
+      await expect(run("sync")).rejects.toThrow("503");
+      await expect(run("sync")).resolves.toContain("accepted");
+      await expect(run("sync")).resolves.toBe("");
+      expect(received).toHaveLength(2);
+      expect(received[0]).toBe(received[1]);
+    } finally {
+      await server[Symbol.asyncDispose]();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20000);

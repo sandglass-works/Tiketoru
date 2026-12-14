@@ -19,6 +19,7 @@ dbTest("空から移行した雛形は設計の全表を持ち、再適用して
     "payments",
     "refunds",
     "tickets",
+    "gate_scans",
     "account_purchases",
     "payment_events",
     "idempotency_keys",

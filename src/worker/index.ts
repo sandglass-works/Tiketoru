@@ -4,6 +4,7 @@ import { z } from "zod";
 import { exchangeCode, issueCode, revokeSession, SESSION_SECONDS } from "../db/member-auth.ts";
 import { ApiError, apiRouter, database, jsonInput, type ApiBindings } from "./api.ts";
 import { COOKIE_ATTRIBUTES, requireMember, SESSION_COOKIE } from "./member.ts";
+import { ticketApi } from "./tickets.ts";
 import { orderApi } from "./orders.ts";
 import { shopping } from "./shopping.ts";
 import { catalog } from "./catalog.ts";
@@ -28,6 +29,7 @@ const app = apiRouter()
   .route("/", shopping)
   .route("/", queue)
   .route("/", orderApi)
+  .route("/", ticketApi)
   .get("/health", (c) => c.json({ ok: true }))
   .post("/auth/login-codes", jsonInput(requestCode), async (c) => {
     const { email, turnstileToken } = c.req.valid("json");

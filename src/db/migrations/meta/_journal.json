@@ -22,6 +22,13 @@
       "when": 1797219965764,
       "tag": "0002_order_settlement_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797224911660,
+      "tag": "0003_gate_scans",
+      "breakpoints": true
     }
   ]
 }

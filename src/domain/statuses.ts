@@ -25,3 +25,5 @@ export const HOLD_STATES = ["held", "sold", "released", "expired", "void", "unav
 
 export type QueueState = "before_sale" | "waiting" | "admitted" | "paused" | "sold_out" | "closed";
 export type QueuePhase = "waiting" | "reserved" | "admitted" | "consumed" | "finished";
+
+export const SCAN_RESULTS = ["accepted", "duplicate", "void", "invalid"] as const;
