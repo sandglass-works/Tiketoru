@@ -36,7 +36,14 @@ export function receipt(holdId: string, expiresAt: number, selection: Selection)
   };
 }
 
-export type Admission = { jti: string; expiresAt: number; performance: string; member: string; shard: number };
+export type Admission = {
+  joined?: number;
+  jti: string;
+  expiresAt: number;
+  performance: string;
+  member: string;
+  shard: number;
+};
 export type Held = Extract<HoldOutcome, { code: "held" }>;
 
 export function shopperName(performanceId: string, memberId: string) {
@@ -69,7 +76,7 @@ export interface Shopper {
   ): Promise<HoldOutcome>;
   checkout(holdId: string): Promise<Held | null>;
   commit(holdId: string): Promise<boolean>;
-  ticketsIssued(holdId: string, notificationId: string): Promise<void>;
+  ticketsIssued(holdId: string, notificationId: string, confirmedAt: number): Promise<void>;
   finishOrder(holdId: string): Promise<void>;
   closeOrder(holdId: string): Promise<void>;
   release(holdId: string): Promise<boolean>;

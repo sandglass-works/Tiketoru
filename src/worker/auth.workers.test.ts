@@ -36,6 +36,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("障害ログは登録ルートを使い、実 URL・メール・認証値・Cookie・例外文を伏せる", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const app = apiRouter().post("/records/:id", async (c) => {
+    throw Object.assign(new Error(await c.req.text()), { overloaded: true });
+  });
+  const response = await app.request(
+    post("/records/" + email + "?filter=query-secret", codeBody, {
+      Cookie: "session=cookie-secret",
+      Authorization: "Bearer token-secret",
+    }),
+    undefined,
+    bindings,
+  );
+  expect(response.status).toBe(503);
+  expect(log.mock.calls).toEqual([
+    [{ event: "operation_failed", reason: "overloaded", route: "/api/records/:id", status: 503 }],
+  ]);
+});
+
 it("別オリジン・Origin 欠落は本文を読む前に403にする", async () => {
   for (const path of ["/auth/login-codes", "/auth/sessions", "/auth/sessions/current"]) {
     for (const other of [null, "https://other.example.com", "null"]) {

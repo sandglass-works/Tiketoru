@@ -51,8 +51,8 @@ dbTest("重複・逆順の通知と確定の再配送でも、購入枚数と後
     [{ status: "succeeded" }],
   );
   const completed = await confirm();
-  expect(completed.status).toBe("confirmed");
-  expect(await confirm()).toEqual(completed);
+  expect(completed).toMatchObject({ status: "confirmed", newlyConfirmed: true });
+  expect(await confirm()).toEqual({ ...completed, newlyConfirmed: false });
   expect(await items()).toHaveLength(1);
   expect(
     await db

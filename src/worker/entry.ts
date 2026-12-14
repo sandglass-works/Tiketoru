@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import type { ApiBindings } from "./api.ts";
 import { paymentProvider } from "./payment-provider.ts";
 import { consumeMessage } from "./settlement-queue.ts";
+import { logFailure } from "./failure-log.ts";
 import app from "./index.ts";
 
 function runtime(env: ApiBindings, ctx: ExecutionContext): ApiBindings {
@@ -41,7 +42,11 @@ export default {
       try {
         await consumeMessage(bindings, batch.queue, message.body);
         message.ack();
-      } catch {
+      } catch (error) {
+        const names = env.SETTLEMENT_QUEUES;
+        const queue =
+          batch.queue === names?.outbox ? "outbox" : batch.queue === names?.payments ? "payments" : "unknown";
+        logFailure({ queue }, error);
         message.retry({ delaySeconds: Math.min(60, 2 ** message.attempts) });
       }
     }

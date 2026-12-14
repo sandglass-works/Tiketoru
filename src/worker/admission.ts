@@ -80,7 +80,7 @@ export function issueAdmission(
   member: string,
   performance: string,
   shard: number,
-  grant: { issued: number; jti: string; kid: string },
+  grant: { joined?: number; issued: number; jti: string; kid: string },
 ) {
   return sign(
     env,
@@ -89,20 +89,22 @@ export function issueAdmission(
     grant.issued,
     grant.issued + ADMISSION_SECONDS,
     grant.jti,
-    { performance, shard },
+    { performance, shard, joined: grant.joined },
     grant.kid,
   );
 }
 
+const admissionClaims = claims.extend({ joined: z.int().nonnegative().optional() });
+
 export async function readAdmission(env: ApiBindings, token: string | undefined, member: string, performance: string) {
   const payload = await verify(env, token, purpose);
-  const parsed = claims.safeParse(payload);
+  const parsed = admissionClaims.safeParse(payload);
   if (!parsed.success || payload.sub !== member || payload["performance"] !== performance)
     throw new ApiError("not_admitted");
   const { jti, exp, iat, shard } = parsed.data;
   if (exp <= iat || exp > iat + ADMISSION_SECONDS || iat > Math.floor(now().getTime() / 1000))
     throw new ApiError("not_admitted");
-  return { jti, expiresAt: exp * 1000, shard, performance, member };
+  return { jti, expiresAt: exp * 1000, shard, performance, member, joined: parsed.data.joined };
 }
 
 type Ticket = Rank & { joined: number; performance: string; shard: number; ends: number };

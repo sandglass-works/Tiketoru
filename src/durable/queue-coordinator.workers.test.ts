@@ -1,8 +1,9 @@
 import { inventoryName } from "../domain/inventory.ts";
 import { exports } from "cloudflare:workers";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { type QueueSettings, type Snapshot, shardName } from "../domain/queue.ts";
+import { QueueShard } from "./queue-shard.ts";
 import { now } from "../lib/time.ts";
 
 async function room(maximum: number) {
@@ -72,7 +73,14 @@ it("以前の回の割当を持つ人が一緒に来ても、その秒の発行�
   const snapshot: Snapshot = { at, state: "waiting", frontier: b, bands: [], rate: 1 };
   const grant = { revision: 1, snapshot, tickets: [a.ticket, b.ticket], window: at, quota: 1 };
   await shard.apply(grant);
-  expect((await shard.admit("a", a.ticket, "key")).state).toBe("admitted");
+  await runInDurableObject(shard, (_, ctx) => {
+    const writeDataPoint = vi.fn();
+    const local = new QueueShard(ctx, { BUSINESS_METRICS: { writeDataPoint } });
+    const issued = local.admit("a", a.ticket, "key");
+    expect(issued).toMatchObject({ state: "admitted", joined: a.joined });
+    expect(local.admit("a", a.ticket, "key")).toEqual(issued);
+    expect(writeDataPoint.mock.calls).toEqual([[{ indexes: ["admitted"], blobs: ["admitted"], doubles: [1] }]]);
+  });
   await shard.apply(grant);
   expect((await shard.admit("b", b.ticket, "key")).state).toBe("waiting");
 });

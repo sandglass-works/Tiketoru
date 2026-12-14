@@ -50,13 +50,45 @@
 
 ## 観測
 
-| 何を | どうやって |
+トレースは `cloudflare.config.ts` の `ENVIRONMENTS` で開発・テスト・ステージングを全件、本番を1%にする。#39 の負荷試験後、ピーク時の毎秒の要求数に抽出率を掛けて得られる件数と、失敗を含む経路の見え方を比較し、本番の `traceRate` を見直す。業務指標の書き込みと通知判定はトレースの抽出率から独立している。
+
+自動ログとトレースは URL のクエリ除去を有効にし、呼び出しごとの自動ログを止める。API と Queue の障害ログには登録ルートまたはキューの用途、エラー区分、HTTP の状態コードを記録する。宛先・認証値・Cookie・本文・生の例外文は記録しない。開発とテストのログインコードは、模擬メールの受信にだけ使う。DB の負荷は接続数・ロック待ち・遅いクエリ（`pg_stat_statements`）で見る。
+
+### 業務指標
+
+`recordMetric` が環境別の Workers Analytics Engine データセットに書く。`blob1` とサンプリング用の `index1` は指標名、`double1` は下表の値。会員・整理券・注文の識別子は送らない。
+
+| 指標名 | `double1` の意味 |
 | --- | --- |
-| 要求の経路（Worker → Durable Objects → Queues） | Workers のトレース（`observability.traces`）。Durable Objects と Queues の区間も自動で入る。本番はサンプリングの率を下げる |
-| エラーと例外 | Workers のログ。メールアドレス・トークン・Cookie を出さず、URL のクエリを伏せる |
-| 業務の数（毎秒の入場・仮押さえ・取り合いの負け・確定・返金・参加から確定までの時間） | Workers Analytics Engine に自分で書く |
-| DB | 接続数・ロック待ち・遅いクエリ（`pg_stat_statements`） |
-| 通知を出す条件 | DLQ が1件以上・`overloaded` の急増・確定の遅れ・照合で決着しない注文・DO と DB の突き合わせのずれ |
+| `admitted` | 初めて待合室の入場枠を受け取った整理券1件 |
+| `held`・`seat_taken`・`sold_out` | 初めて結果が出た仮押さえ1件。順に成功、指定席の競合、自由席の在庫不足 |
+| `confirmed`・`refunded` | 確定した注文1件、完了した返金1件（#34 の返金完了時に接続） |
+| `join_to_confirm_ms` | 仮押さえ元の整理券の参加から確定トランザクションの発券通知作成までのミリ秒。開始時刻を持たない既存の仮押さえは集計対象外 |
+| `unresolved_orders`・`inventory_mismatches` | 1回の照合で期限を5分超過した未決着注文の数、再確認しても残った指定席の差分の数（#34 の照合結果を接続） |
+
+手元は `pnpm dev` の端末で `business_metric` を見る。待合室を通って仮押さえ・購入をすると、`admitted`、`held`、`confirmed` と `join_to_confirm_ms` が出る。同じ要求を再送しても初回の件数だけが出る。固定版のローカル束縛は点を保存しないので、開発・テストでは束縛へ渡した点をそのまま表示する。外部接続は不要。テスト用 DB があれば `VITEST_DB=1 pnpm exec vitest run --project workers src/worker/orders.workers.test.ts` で模擬決済から発券まで通し、確定の書き込み回数を検査できる（[DB の用意](../testing.md#実-db)）。
+
+配備した環境では、たとえば次のクエリで本番の毎秒の件数を集計する。サンプリングの重みを掛けた推計値なので、売上・返金の監査には DB を使う。時間と照合結果は件数の集計から外す。
+
+```sql
+SELECT toUInt32(timestamp) AS second, blob1, SUM(_sample_interval * double1) AS total
+FROM tiketoru_business
+WHERE timestamp >= NOW() - INTERVAL '5' MINUTE
+  AND blob1 IN ('admitted', 'held', 'seat_taken', 'sold_out', 'confirmed', 'refunded')
+GROUP BY second, blob1 ORDER BY second, blob1
+```
+
+### 通知を出す条件
+
+| 見るもの | 環境ごとに判定する初期値 |
+| --- | --- |
+| DLQ | 決済または outbox の DLQ の滞留が1件以上になった最初の観測で通知 |
+| DO の混雑 | `operation_failed` のうち `reason=overloaded` が直近1分で10件以上、かつ直前5分の毎分平均の3倍以上。直前が0件なら10件到達時 |
+| 確定の遅れ | 同じ決済の最初の成功通知（`payment_events.created_at`）から発券通知（`tickets-issued` の `outbox.created_at`）までが、直近5分に確定した分の p95 で5秒超。または、成功通知を受けて1分を超え、同じ決済の発券通知も返金依頼も無いものが1件以上。確定が全停止しても後者で判定できる |
+| 照合で未決着 | 毎分の照合で、期限を5分超過した `pending_payment`・`reconciling` が1件以上 |
+| 指定席のずれ | DO の販売済み指定席と DB の有効・使用済みチケットを突き合わせ、再確認後の差分が1件以上 |
+
+通知先や配備先は環境の運用時に選ぶ。対応手順は #42。
 
 ## 戻すための備え
 

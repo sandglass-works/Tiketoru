@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { ShopperSession } from "./shopper-session.ts";
 import type { Selection } from "../domain/shopping.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { now } from "../lib/time.ts";
@@ -81,6 +82,28 @@ it("同じ会員の別キーの並行要求は確定済み分を含む上限を�
   expect(await shopper.release(saved.holdId)).toBe(true);
   expect((await pool.counts()).held).toBe(0);
   expect((await hold(crypto.randomUUID())).code).toBe("held");
+});
+
+it("仮押さえと発券の再送は計測を増やさず、参加からの時間は確定時刻で測る", async () => {
+  const { shopper, token, performance, member, selection, count } = await fixture();
+  const joined = now().getTime() - 120_000;
+  await shopper.start(crypto.randomUUID(), { ...token, joined }, false);
+  await runInDurableObject(shopper, async (_, ctx) => {
+    const writeDataPoint = vi.fn();
+    const session = new ShopperSession(ctx, { BUSINESS_METRICS: { writeDataPoint } });
+    const hold = () => session.hold("key", performance, member, selection, [], count);
+    const held = await hold();
+    if (held.code !== "held") throw new Error("仮押さえが必要です");
+    expect(await hold()).toEqual(held);
+    await session.checkout(held.holdId);
+    await session.commit(held.holdId);
+    await session.finishOrder(held.holdId);
+    for (let i = 0; i < 2; i++) await session.ticketsIssued(held.holdId, "notification", joined + 45_000);
+    expect(writeDataPoint.mock.calls).toEqual([
+      [{ indexes: ["held"], blobs: ["held"], doubles: [1] }],
+      [{ indexes: ["join_to_confirm_ms"], blobs: ["join_to_confirm_ms"], doubles: [45_000] }],
+    ]);
+  });
 });
 
 it("在庫の成功後に応答を失っても枚数を確保し続け、再送は同じ在庫を引き継ぐ", async () => {

@@ -1,3 +1,4 @@
+import { recordMetric, type MetricBindings } from "../domain/metrics.ts";
 import type { QueuePhase } from "../domain/statuses.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import {
@@ -26,9 +27,9 @@ type Entry = Rank & {
 type Grant = { revision: number; snapshot: Snapshot; tickets: string[]; window: number; quota: number };
 
 /** @public 会員の整理券と割り当て済みの枠は同じ区画で更新する。 */
-export class QueueShard extends DurableObject {
+export class QueueShard extends DurableObject<MetricBindings> {
   private readonly sql = this.ctx.storage.sql;
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: DurableObjectState, env: MetricBindings) {
     super(ctx, env);
     this.sql
       .exec(`CREATE TABLE IF NOT EXISTS entries(member TEXT PRIMARY KEY,ticket TEXT NOT NULL UNIQUE,score REAL NOT NULL,
@@ -152,9 +153,10 @@ export class QueueShard extends DurableObject {
           ticket,
         );
       });
+      recordMetric(this.env, "admitted");
     }
     if (expiresAt <= time) return { state: "expired" };
-    return { state: "admitted", issued, jti, kid };
+    return { state: "admitted", issued, jti, kid, joined: entry.joined };
   }
 
   consumedUntil(member: string, jti: string, key: string) {

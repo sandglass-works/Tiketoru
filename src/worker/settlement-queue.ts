@@ -1,3 +1,4 @@
+import { recordMetric } from "../domain/metrics.ts";
 import { z } from "zod";
 import { withDatabase, type Database } from "../db/connection.ts";
 import { paymentOrder, settle } from "../db/confirm.ts";
@@ -37,7 +38,9 @@ export async function consumeMessage(env: ApiBindings, queue: string, body: unkn
       return db((database) => finishRefund(database, row, providerRefundId));
     }
     if (row.topic === "tickets-issued") {
-      await env.shoppingRuntime.shopper(shopperName(row.performanceId, row.userId)).ticketsIssued(row.holdId, row.id);
+      await env.shoppingRuntime
+        .shopper(shopperName(row.performanceId, row.userId))
+        .ticketsIssued(row.holdId, row.id, row.createdAt.getTime());
     }
     return db((database) =>
       finishNotification(database, row, (recipient, id) => mailSender(env)(recipient, { kind: "confirmation", id })),
@@ -56,7 +59,8 @@ export async function consumeMessage(env: ApiBindings, queue: string, body: unkn
   const order = await db((database) => paymentOrder(database, id));
   const session = env.shoppingRuntime.shopper(shopperName(order.performanceId, order.userId));
   const committed = orderSources.confirmed.includes(order.status) && (await session.commit(order.holdId));
-  const { status, pending } = await db((database) => settle(database, id, committed));
+  const { status, pending, newlyConfirmed } = await db((database) => settle(database, id, committed));
+  if (newlyConfirmed) recordMetric(env, "confirmed");
   if (status === "refund_pending" || status === "refunded") await session.closeOrder(order.holdId);
   else await session.finishOrder(order.holdId);
   if (!env.OUTBOX_QUEUE) throw new ApiError("unavailable");

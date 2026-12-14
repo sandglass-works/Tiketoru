@@ -19,6 +19,7 @@ import { admissionCookie, issueAdmission, readTicket, signingKid, signTicket, ti
 import { ApiError, database, type ApiEnv } from "./api.ts";
 import { COOKIE_ATTRIBUTES, memberLimit, SESSION_COOKIE } from "./member.ts";
 import { memberRpc } from "./member-create.ts";
+import { isOverloaded } from "./failure-log.ts";
 import { verifyTurnstile } from "./turnstile.ts";
 
 const path = "/performances/:performanceId/queue";
@@ -41,7 +42,8 @@ function runtime(c: Context<ApiEnv>) {
   return c.env.queueRuntime;
 }
 
-function unavailable(): never {
+function unavailable(error: unknown): never {
+  if (isOverloaded(error)) throw error;
   throw new ApiError("unavailable");
 }
 
