@@ -8,12 +8,14 @@
  *   `*.db.test.ts`       … 実 PostgreSQL。VITEST_DB=1 のときだけ組む。
  */
 import { rm } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { playwright } from "@vitest/browser-playwright";
 import react from "@vitejs/plugin-react";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { launchLanguage, contextLanguage, viewport } from "./scripts/browser/config.ts";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+import { gateTimings } from "./tests/lib/gate-timings.ts";
 
 /** 各層の拡張子。tests/test-layers.test.ts がここを読み、どのテストファイルもちょうど1つの層に入ることを確かめる。 */
 export const LAYERS = {
@@ -26,7 +28,11 @@ export const LAYERS = {
 
 const browserCache = join(import.meta.dirname, "node_modules/.vite", `browser-${process.pid}`);
 
+// test と test:shell が同時に動く。2プロセスの合計を保ち、件数の多い通常テストに多く割り当てる。
+const totalWorkers = 2 * Math.min(4, availableParallelism());
+const shellWorkers = Math.max(1, totalWorkers / 2 - 1);
 const SHELL = Boolean(process.env["VITEST_SHELL"]);
+const timingFile = process.env["GATE_TIMING_FILE"];
 
 /** vitest の glob は `.` で始まるディレクトリにも入るので、タスクごとの worktree（別ブランチの写し）を外す。 */
 export const EXCLUDE = ["**/node_modules/**", ".claude/worktrees/**", "scratch/**", "personal-memos/**", "dist/**"];
@@ -37,9 +43,10 @@ const OTHER_LAYERS = [LAYERS.workers, LAYERS.shell, LAYERS.db];
 export default defineConfig({
   test: {
     env: { TZ: "UTC" },
-    // 手元は本数で絞る（ゲートの中では test と test:shell が別のプロセスで同時に走り、`%` はプロセスごとの上限になる）。
-    // CI は絞らない。
-    maxWorkers: process.env["CI"] ? "100%" : 4,
+    ...(timingFile && {
+      reporters: [...configDefaults.reporters, gateTimings(timingFile)],
+    }),
+    maxWorkers: SHELL ? shellWorkers : totalWorkers - shellWorkers,
     projects: [
       { extends: true, test: { name: "node", include: [LAYERS.node], exclude: [...EXCLUDE, ...OTHER_LAYERS] } },
       {
