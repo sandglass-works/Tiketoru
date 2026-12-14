@@ -34,6 +34,10 @@ pnpm dev
 
 スキーマを変更するときは `src/db/schema/` と区分値の `src/domain/statuses.ts` を編集し、`pnpm db:generate` で次の SQL を生成する。SQL の制約・権限・既存行への影響を読み、`pnpm db:migrate` と `pnpm test:db` で確かめる。適用済みの SQL を後から変えると検証済みの履歴を再現できなくなる。
 
+### ブラウザで購入する
+
+下記の入場口の手順で署名鍵を用意して開発サーバーを起動し、その作業場所の URL を開く。公演を選び、メールに代わってログに届くコードでログインする。待合室から席を選び、期限内に決済すると「この注文のチケットを見る」から QR を表示できる。開発は公式テストトークンと模擬決済を使う。通常環境の Turnstile は公開する `TURNSTILE_SITE_KEY` と既存のサーバー側設定を組み合わせる。
+
 ### 手元でログインを確認する
 
 DB と `pnpm dev` を起動し、同じ worktree の別の端末で次を実行する。コード送信は Siteverify に接続する。開発用の公式テストトークンを使うと、開発サーバーのログに6桁のコードが出る。[Turnstile のテスト鍵](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)

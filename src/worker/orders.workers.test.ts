@@ -280,6 +280,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
           interval: 300,
         })
         .toBe("failed");
+      expect(await (await buyer(path)).json()).toMatchObject({ canRetryPayment: true });
       first = false;
       const key = crypto.randomUUID();
       const retry = () => buyer(path + "/payments", "POST", {}, key);
@@ -287,7 +288,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       expect(attempt.status).toBe(201);
       expect(await (await retry()).json()).toEqual(await attempt.json());
       expect((await buyer(path + "/payments", "POST", {})).status).toBe(409);
-      expect(await (await buyer(path)).json()).toMatchObject({ status: "pending_payment" });
+      expect(await (await buyer(path)).json()).toMatchObject({ status: "pending_payment", canRetryPayment: false });
       const attempts = await db.select().from(payments).where(eq(payments.orderId, orderId));
       expect(attempts.map((row) => row.status).sort()).toEqual(["failed", "unknown"]);
       // 取り消し照会が既に成功した決済を見つけたら、通知と同じ確定経路へ渡す。

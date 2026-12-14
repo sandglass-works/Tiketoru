@@ -146,6 +146,7 @@ export default defineConfig(({ mode }) => {
         ADMISSION_KEYS: local
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))
           : bindings.secret(),
+        TURNSTILE_SITE_KEY: bindings.text(local ? "" : (process.env["TURNSTILE_SITE_KEY"] ?? "")),
         QUEUE_TURNSTILE_ACTION: bindings.text(local ? "" : "queue"),
         PAYMENT_PROVIDER: bindings.text(provider),
         ...(stripeMode

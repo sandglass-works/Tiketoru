@@ -55,6 +55,24 @@ it("障害ログは登録ルートを使い、実 URL・メール・認証値・
   ]);
 });
 
+it("ウィジェットには環境ごとの公開設定だけを返す", async () => {
+  const get = (config: ApiBindings) => app.request(origin + "/api/auth/challenge", {}, config);
+  expect(await (await get(bindings)).json()).toEqual({ local: true, siteKey: "", login: "", queue: "" });
+  const hosted = {
+    ...bindings,
+    TURNSTILE_ACTION: "login",
+    QUEUE_TURNSTILE_ACTION: "queue",
+    TURNSTILE_SITE_KEY: "public-example",
+  };
+  expect(await (await get(hosted)).json()).toEqual({
+    local: false,
+    siteKey: "public-example",
+    login: "login",
+    queue: "queue",
+  });
+  await expectProblem(await get({ ...hosted, TURNSTILE_SITE_KEY: "" }), 503, "unavailable");
+});
+
 it("別オリジン・Origin 欠落は本文を読む前に403にする", async () => {
   for (const path of ["/auth/login-codes", "/auth/sessions", "/auth/sessions/current"]) {
     for (const other of [null, "https://other.example.com", "null"]) {

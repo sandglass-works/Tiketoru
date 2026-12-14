@@ -59,7 +59,44 @@ export interface RestrictedItem {
 
 const TESTS = ["**/*.test.ts", "**/*.test.tsx"];
 
+const web = ["src/web/**/*.tsx"];
+const parts = ["src/web/components/parts.tsx"];
+function uiRule(name: string, selectors: string[], owners: string[], message: string): RestrictedItem {
+  return { name, files: web, ignores: [...owners, ...TESTS], selectors: each(message, selectors) };
+}
+
 export const RESTRICTED: readonly RestrictedItem[] = [
+  uiRule("raw-form", ["JSXOpeningElement[name.name='form']"], parts, "Form で送信する"),
+  uiRule(
+    "raw-submit",
+    ["JSXOpeningElement[name.name='button']:has(JSXAttribute[name.name='type'][value.value='submit'])"],
+    parts,
+    "SubmitButton を使う",
+  ),
+  uiRule("raw-actions", ["JSXAttribute[name.name='className'][value.value='actions']"], parts, "ActionRow を使う"),
+  uiRule(
+    "raw-dialog",
+    ["JSXOpeningElement[name.name='dialog']", "JSXAttribute[name.name='role'][value.value=/^(alert)?dialog$/]"],
+    ["src/web/components/feedback.tsx"],
+    "ModalShell を使う",
+  ),
+  uiRule(
+    "ime-enter",
+    ["JSXAttribute[name.name='onKeyDown']:has(Literal[value='Enter']):not(:has(Identifier[name='isComposing']))"],
+    [],
+    "変換中の Enter を isComposing で除く",
+  ),
+  uiRule("raw-heading", ["JSXOpeningElement[name.name=/^h[1-6]$/]"], [], "Heading に意味と見出しを渡す"),
+  {
+    name: "page-prose",
+    files: ["src/web/pages/**/*.tsx"],
+    selectors: each("説明は理由付きの Note に集め、共通文言を参照する", [
+      "JSXText[value=/。|(?:です|ます)\\s*$/]",
+      "JSXAttribute > Literal[value=/。/]",
+      "JSXExpressionContainer > Literal[value=/。/]",
+    ]),
+  },
+
   {
     name: "browser-language",
     files: ["**/*.{ts,tsx,mts}"],

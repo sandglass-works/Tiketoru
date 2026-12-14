@@ -18,7 +18,8 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 
 ## コードの置き場と決まり
 
-- `src/` の層の地図（上から 入口 `worker`・`web` → `durable` → `db`・`payments` → `domain` → `lib`）に従う。下から上の import・循環・地図に無い置き場は `tests/layers.test.ts`・`tests/import-cycles.test.ts` が落とす。地図と理由は `docs/design/architecture.md`。
+- `src/` の依存は `worker`・`web` → `durable` → `db`・`payments` → `domain` → `lib`（`docs/design/architecture.md`）。
+- 画面は Form・SubmitButton・ActionRow・Field・EmptyState・ConfirmDialog・ModalShell・Heading・Note に寄せる。
 - 同じ判断は1箇所で決める。3箇所目では必ず括り出す。寄せ先: 暦日と現在時刻は `src/lib/time.ts`／区分値は `src/domain/statuses.ts` と `isAllowed`／環境の差は `cloudflare.config.ts` の `ENVIRONMENTS`／外部の呼び出しは口1つ（決済は `src/payments/` の `PaymentProvider`）。無い寄せ先は使う最初の段で作る（表は `docs/design/architecture.md`）。
 - 汎用の処理は、自作の前に台帳（`docs/design/choices.md`）→ 標準機能 → 既存の依存 → ライブラリの順に当たる。自作するなら理由を設計メモと PR 本文に残す（自作が妥当なこともある）。
 - 型は `tsconfig.base.json` の厳格な設定から緩めない。`!` で黙らせず、無ければ理由つきで throw する。1ファイルはコメント・空行を除いて400行まで（eslint）。スクリプトの引数は `scripts/lib/args.ts` で読む。テストの層は拡張子で決める（`docs/testing.md`）。

@@ -47,6 +47,7 @@ export interface ApiBindings extends PaymentBindings, MetricBindings {
   LOGIN_CODE_SECRET?: string;
   siteverify?: typeof fetch;
   TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
   TURNSTILE_HOSTNAME: string;
   TURNSTILE_ACTION: string;
 }

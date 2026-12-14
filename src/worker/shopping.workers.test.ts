@@ -82,14 +82,26 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       const summary = await first(base + "/sections");
       expect(summary.status).toBe(200);
       const { sections } = z
-        .object({ sections: z.array(z.object({ sectionId: z.uuid(), available: z.number() })).nonempty() })
+        .object({
+          sections: z
+            .array(
+              z.object({ sectionId: z.uuid(), name: z.string().min(1), sortOrder: z.number(), available: z.number() }),
+            )
+            .nonempty(),
+        })
         .parse(await summary.json());
       const section = sections[0];
       if (!section) throw new Error("区画が必要です");
       const path = base + "/sections/" + section.sectionId + "/seats";
       const snapshot = await first(path);
       expect(snapshot.headers.get("Cache-Control")).toBe("private, no-store");
-      const seats = z.object({ availableSeats: z.array(z.uuid()) }).parse(await snapshot.json()).availableSeats;
+      const { availableSeats: seats, seats: labels } = z
+        .object({
+          availableSeats: z.array(z.uuid()),
+          seats: z.array(z.object({ seatId: z.uuid(), name: z.string().min(1) })),
+        })
+        .parse(await snapshot.json());
+      expect(labels.map((s) => s.seatId)).toEqual(expect.arrayContaining(seats));
       const seat = seats[0],
         other = seats[1];
       if (!seat || !other) throw new Error("空席が2席必要です");
