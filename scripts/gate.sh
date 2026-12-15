@@ -6,7 +6,7 @@
 #
 #   A: typecheck → lint → build → deploy:check … 型の生成後に読み、ビルドが成功したらその生成物で dry-run する
 #   B: browser:install → test     … node・workers・実ブラウザの層。VITEST_DB=1 なら実 DB も回す
-#   C: format:check → duplicates → unused  … ソースを読む軽い検査
+#   C: format:check → duplicates → unused → audit:prod  … ソースの検査と本番依存の監査
 #   D: browser:install → test:shell … B と同じ Chromium を使い、B の test と並行して走る
 #
 # 先に落ちた工程で打ち切らない。工程ごとのログを溜め、終わったら落ちた工程のログだけをまとめて出す
@@ -105,6 +105,7 @@ lanes="$lanes $!"
   step format:check pnpm run format:check || rc=1
   step duplicates pnpm run duplicates || rc=1
   step unused pnpm run unused || rc=1
+  step audit:prod pnpm run audit:prod || rc=1
   exit $rc
 ) </dev/null &
 lanes="$lanes $!"

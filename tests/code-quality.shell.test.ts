@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -27,6 +27,16 @@ function run(command: string, timeout = CHILD_TIMEOUT_MS) {
   if (result.error) throw result.error;
   return { status: result.status, output: result.stdout + result.stderr };
 }
+
+it("pnpm が公開後7日分の待機時間を分単位で読む", () => {
+  const age = execFileSync("pnpm", ["-s", "config", "get", "minimumReleaseAge"], {
+    cwd: REPO_ROOT,
+    env: childEnv(),
+    encoding: "utf8",
+    timeout: CHILD_TIMEOUT_MS,
+  });
+  expect(age.trim()).toBe(String(7 * 24 * 60));
+});
 
 it("重複の基準線に載る組は通し、同じ行数でも別の重複に変われば落とす", () => {
   copyFileSync(join(REPO_ROOT, ".jscpd.json"), join(root, ".jscpd.json"));

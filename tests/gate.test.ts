@@ -17,6 +17,7 @@ const GATE_STEPS = [
   "format:check",
   "duplicates",
   "unused",
+  "audit:prod",
   "test:shell",
 ] as const;
 
@@ -105,6 +106,15 @@ describe("品質ゲート", () => {
 
   it("scripts/gate.sh が全工程を回し、最初に Node の版と git の env を片付ける", () => {
     expect(gateViolations(gate, pkg.scripts), "scripts/gate.sh の冒頭のレーンの表に合わせて直す").toEqual([]);
+  });
+
+  it("本番依存の high 以上と監査先の障害をゲートの失敗にする", () => {
+    expect(pkg.scripts["audit:prod"]).toBe("pnpm audit --prod --audit-level high");
+    expect(withoutComments(gate)).toMatch(/^ *step audit:prod pnpm run audit:prod \|\| rc=1$/m);
+    const config = parse(read("pnpm-workspace.yaml")) as Record<string, unknown>;
+    for (const key of ["minimumReleaseAgeExclude", "auditConfig", "ignoreRegistryErrors"]) {
+      expect(config).not.toHaveProperty(key);
+    }
   });
 
   it("ゲートは本番ビルドの生成物で dry-run だけを実行する", () => {
