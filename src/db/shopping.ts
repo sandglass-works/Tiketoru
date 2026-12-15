@@ -43,14 +43,24 @@ export function generalTypes(db: Database, performanceId: string) {
 }
 
 export function sectionSizes(db: Database, performanceId: string) {
-  return db
-    .select({ sectionId: seats.sectionId, name: venueSections.name, sortOrder: venueSections.sortOrder, size: count() })
+  // 日程の座席を区画単位に集計してから、区画ごとに表示名と並び順を取得する。
+  const sizes = db
+    .select({ sectionId: seats.sectionId, size: count().as("size") })
     .from(performanceSeats)
     .innerJoin(seats, eq(seats.id, performanceSeats.seatId))
-    .innerJoin(venueSections, eq(venueSections.id, seats.sectionId))
     .where(eq(performanceSeats.performanceId, performanceId))
-    .groupBy(seats.sectionId, venueSections.id)
-    .orderBy(venueSections.sortOrder, seats.sectionId);
+    .groupBy(seats.sectionId)
+    .as("sizes");
+  return db
+    .select({
+      sectionId: sizes.sectionId,
+      name: venueSections.name,
+      sortOrder: venueSections.sortOrder,
+      size: sizes.size,
+    })
+    .from(sizes)
+    .innerJoin(venueSections, eq(venueSections.id, sizes.sectionId))
+    .orderBy(venueSections.sortOrder, sizes.sectionId);
 }
 
 export async function seatBlocks(
