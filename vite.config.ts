@@ -19,7 +19,9 @@ export default defineConfig({
     react(),
     cloudflare({
       ...(port === undefined ? {} : { inspectorPort: port + INSPECTOR_OFFSET }),
-      ...(process.env["TIKETORU_LOAD_TEST"] === "1" ? { persistState: false } : {}),
+      ...(process.env["TIKETORU_LOAD_TEST"] === "1" || process.env["TIKETORU_UI_TRIAL"] === "1"
+        ? { persistState: false }
+        : {}),
     }),
   ],
   ...(port === undefined ? {} : { server: { port, strictPort: true } }),
