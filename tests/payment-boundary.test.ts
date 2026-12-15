@@ -24,6 +24,7 @@ const remoteSettings = {
   HYPERDRIVE_ID: "00000000000000000000000000000000",
   MEMBER_LIMIT_NAMESPACE: "42",
   TURNSTILE_HOSTNAME: "example.invalid",
+  TURNSTILE_SITE_KEY: "public-example",
 };
 
 const stripeOrigin = "https://example.invalid";
@@ -41,6 +42,7 @@ it.each(["staging", "production"])("%s では必須の設定を束縛に渡し�
   expect(env["HYPERDRIVE"]).toMatchObject({ id: remoteSettings.HYPERDRIVE_ID });
   expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: remoteSettings.MEMBER_LIMIT_NAMESPACE });
   expect(env["TURNSTILE_HOSTNAME"]).toMatchObject({ value: remoteSettings.TURNSTILE_HOSTNAME });
+  expect(env["TURNSTILE_SITE_KEY"]).toMatchObject({ value: remoteSettings.TURNSTILE_SITE_KEY });
   for (const [name, valid] of Object.entries(remoteSettings)) {
     for (const missing of [undefined, "", "   "]) {
       vi.stubEnv(name, missing);
@@ -86,6 +88,7 @@ it.each(["development", "test"])("%s はクラウド用の設定がなくても�
   expect(env["HYPERDRIVE"]).toMatchObject({ id: "local" });
   expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: "1" });
   expect(env["TURNSTILE_HOSTNAME"]).toMatchObject({ value: "example.com" });
+  expect(env["TURNSTILE_SITE_KEY"]).toMatchObject({ value: "" });
 });
 
 it("決済・業務指標は環境を分け、本番では模擬決済を外しトレースを間引く", () => {

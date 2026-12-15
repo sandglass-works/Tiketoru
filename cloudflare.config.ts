@@ -146,7 +146,6 @@ export default defineConfig(({ mode }) => {
         ADMISSION_KEYS: local
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))
           : bindings.secret(),
-        TURNSTILE_SITE_KEY: bindings.text(local ? "" : (process.env["TURNSTILE_SITE_KEY"] ?? "")),
         QUEUE_TURNSTILE_ACTION: bindings.text(local ? "" : "queue"),
         PAYMENT_PROVIDER: bindings.text(provider),
         ...(stripeMode
@@ -168,6 +167,7 @@ export default defineConfig(({ mode }) => {
         ...(loadScenario ? { LOAD_SCENARIO: bindings.text(loadScenario) } : {}),
         MAIL_MODE: bindings.text(loadScenario === "s8-mail" ? "unavailable" : environment.mail),
         TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : requiredSetting("TURNSTILE_HOSTNAME")),
+        TURNSTILE_SITE_KEY: bindings.text(local ? "" : requiredSetting("TURNSTILE_SITE_KEY")),
         TURNSTILE_ACTION: bindings.text(local ? "" : "login"),
         // Siteverify の公式テスト鍵は開発とテストだけで使う。
         TURNSTILE_SECRET: local ? bindings.text("1x0000000000000000000000000000000AA") : bindings.secret(),

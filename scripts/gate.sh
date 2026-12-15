@@ -78,7 +78,7 @@ lanes=""
   step lint pnpm run lint || rc=1
   # ゲートのビルドにだけ検査用の値を渡す。ビルドが失敗したら以前の生成物で dry-run しない。
   HYPERDRIVE_ID=00000000000000000000000000000000 MEMBER_LIMIT_NAMESPACE=1 TURNSTILE_HOSTNAME=example.invalid \
-    STRIPE_RETURN_ORIGIN=https://example.invalid \
+    TURNSTILE_SITE_KEY=public-example STRIPE_RETURN_ORIGIN=https://example.invalid \
     step build pnpm run build || exit 1
   step deploy:check pnpm run deploy:check || rc=1
   exit $rc
