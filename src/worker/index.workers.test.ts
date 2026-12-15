@@ -4,6 +4,8 @@
  */
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
+// 最初の fetch がテスト用の入口と依存を読み込むため、テストの収集時に読み込みを済ませる。
+import "./mock-entry.ts";
 
 it("生存確認が workerd の上で 200 と ok を返す", async () => {
   const response = await exports.default.fetch("https://example.com/api/health");
