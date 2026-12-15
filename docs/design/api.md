@@ -109,7 +109,7 @@
 | `POST /api/orders/{orderId}/cancel` | 取りやめ → 202。先に決済を取り消してから仮押さえを手放す |
 | `POST /api/webhooks/payments/{provider}` | 決済サービスからの通知。署名を確かめ、`payment_events` に記録して Queues に渡し、2xx を返す。記録できなければ 5xx（相手の再送に任せる） |
 
-決済の結果は、決済サービスの画面から戻ってきたこと（リダイレクト）では決めない。戻り先は `GET /api/orders/{orderId}` を問い合わせるだけ。
+Stripe Checkout からは注文画面 `/orders/{orderId}` に戻る。画面は `GET /api/orders/{orderId}` を問い合わせ、サーバーで確認できた注文状態を表示する。
 
 ### チケットと入場
 

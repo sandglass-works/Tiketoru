@@ -109,15 +109,14 @@ it("メールとコードでログインし、待合室の指示を待って席�
   expect(requests.filter((r) => r.method === "POST" && r.headers.has("Idempotency-Key"))).toHaveLength(4);
 });
 it("Checkout から直接戻った場合も注文を照会し、返金待ちならチケットを案内しない", async () => {
-  vi.stubGlobal("fetch", (request: Request) =>
-    Promise.resolve(
-      Response.json(
-        new URL(request.url).pathname === "/api/me"
-          ? { id: "member", email: "test@example.com" }
-          : { orderId, status: "refund_pending", totalYen: 1000, expiresAt },
-      ),
-    ),
-  );
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (request.method === "GET" && path === "/api/me")
+      return Response.json({ id: "member", email: "test@example.com" });
+    if (request.method === "GET" && path === "/api/orders/" + orderId)
+      return Response.json({ orderId, status: "refund_pending", totalYen: 1000, expiresAt });
+    throw new Error("未定義のテスト経路 " + request.method + " " + path);
+  });
   const screen = await render(<App history={createMemoryHistory({ initialEntries: ["/orders/" + orderId] })} />);
   await expect.element(screen.getByRole("status")).toHaveTextContent("返金手続き中");
   expect(screen.getByRole("link", { name: "この注文のチケットを見る" }).query()).toBeNull();
