@@ -87,8 +87,8 @@ describe(".gitignore した作業の置き場を品質ゲートが拾わない",
     expect(leaked, "tsconfig の exclude に置き場を足す（tsc は .gitignore を読まない）").toEqual([]);
   });
 
+  const eslint = new ESLint({ cwd: REPO_ROOT, flags: ["unstable_native_nodejs_ts_config"] });
   it.each(DIRS)("eslint が %s を無視する", async (dir) => {
-    const eslint = new ESLint({ cwd: REPO_ROOT, flags: ["unstable_native_nodejs_ts_config"] });
     expect(await eslint.isPathIgnored(probe(dir)), `eslint.config.ts の globalIgnores に "${dir}/**" を足す`).toBe(
       true,
     );

@@ -2,17 +2,17 @@
  * eslint.config.ts をテストから使うための部品。テスト専用。
  */
 import { ESLint } from "eslint";
-import { join } from "node:path";
+import config from "../../eslint.config.ts";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
 
-const FLAGS = ["unstable_native_nodejs_ts_config"];
+// 最初の lint に設定とプラグインの読み込みが集中するので、テストの収集時に読み込んで共有する。
+const settings = { overrideConfigFile: true, baseConfig: config } as const;
 
 /** リポジトリの ESLint 設定を使い、対象のプロジェクトから tsconfig を読む。 */
 export function repoEslint(root = REPO_ROOT): ESLint {
   return new ESLint({
     cwd: root,
-    flags: FLAGS,
-    overrideConfigFile: join(REPO_ROOT, "eslint.config.ts"),
+    ...settings,
     overrideConfig: {
       files: ["**/*.{ts,tsx,mts}"],
       languageOptions: { parserOptions: { tsconfigRootDir: root } },
@@ -27,7 +27,7 @@ export function repoEslint(root = REPO_ROOT): ESLint {
 export function untypedEslint(): ESLint {
   return new ESLint({
     cwd: REPO_ROOT,
-    flags: FLAGS,
+    ...settings,
     overrideConfig: {
       files: ["**/*.{ts,tsx,mts}"],
       languageOptions: { parserOptions: { project: null } },

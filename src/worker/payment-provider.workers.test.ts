@@ -165,6 +165,7 @@ it("設定不足では決済の呼び出しを開始しない", () => {
   expect(() => paymentProvider({}, createExecutionContext())).toThrow(PaymentUnavailable);
 });
 
+// 手元5007ms・CI 5023msのうち5秒は実際の打ち切り待ち。応答の上限は7.5秒のまま、後続の照会と終了処理に4.5秒を残す。
 it("応答を遅らせると5秒で打ち切り、受け付けた決済は問い合わせで見つかる", async () => {
   const { provider, finish } = setup({ responseDelayMs: 20000, notificationLoss: 1 });
   const input = purchase();
@@ -175,7 +176,7 @@ it("応答を遅らせると5秒で打ち切り、受け付けた決済は問い
   expect(elapsed).toBeLessThan(7500);
   expect(await provider.status(input.paymentId)).toMatchObject({ ...input, status: "succeeded" });
   await finish();
-}, 10000);
+}, 12_000);
 
 it("古い・未来の署名、鍵違い、壊れた本文を拒否する", async () => {
   const { provider, finish } = setup();

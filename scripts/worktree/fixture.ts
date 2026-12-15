@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { CHILD_TIMEOUT_MS, childEnv } from "../../tests/lib/child-env.ts";
+import { CHILD_TIMEOUT_MS, childEnv, WT_NEW_TIMEOUT_MS } from "../../tests/lib/child-env.ts";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
 import { onTestFinished } from "vitest";
 import { PORT_FILE } from "./layout.ts";
@@ -32,6 +32,7 @@ export function run(
   args: readonly string[],
   extra: Record<string, string> = {},
   input?: string,
+  timeout = CHILD_TIMEOUT_MS,
 ) {
   const started = performance.now();
   const r = spawnSync(cmd, args, {
@@ -45,17 +46,16 @@ export function run(
       PATH: [join(import.meta.dirname, "fixtures"), extra["PATH"] ?? process.env.PATH].join(delimiter),
     }),
     encoding: "utf8",
-    timeout: CHILD_TIMEOUT_MS,
+    timeout,
     ...(input === undefined ? {} : { input }),
   });
   const elapsedMs = Math.round(performance.now() - started);
   if (r.error) {
     const operation = cmd === process.execPath ? args[1] : cmd;
     const reason = "code" in r.error && r.error.code === "ETIMEDOUT" ? "打ち切り" : "起動失敗";
-    throw new Error(
-      `${operation} の子プロセスを実行できません（${reason}、${elapsedMs}ms、制限 ${CHILD_TIMEOUT_MS}ms）`,
-      { cause: r.error },
-    );
+    throw new Error(`${operation} の子プロセスを実行できません（${reason}、${elapsedMs}ms、制限 ${timeout}ms）`, {
+      cause: r.error,
+    });
   }
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, elapsedMs };
 }
@@ -67,8 +67,9 @@ export function git(cwd: string, ...args: string[]): string {
 }
 
 export const cli = (cwd: string, args: readonly string[], extra: Record<string, string> = {}, input?: string) => {
-  const r = run(cwd, process.execPath, [CLI, ...args], extra, input);
-  if (args[0] === "new" && r.status === 0) {
+  const isNew = args[0] === "new";
+  const r = run(cwd, process.execPath, [CLI, ...args], extra, input, isNew ? WT_NEW_TIMEOUT_MS : CHILD_TIMEOUT_MS);
+  if (isNew && r.status === 0) {
     onTestFinished(({ task }) => {
       task.meta.wtNewMs = Math.max(task.meta.wtNewMs ?? 0, r.elapsedMs);
     });
