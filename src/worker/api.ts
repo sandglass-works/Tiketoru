@@ -1,7 +1,7 @@
 import { isOverloaded, logFailure } from "./failure-log.ts";
 import type { MetricBindings } from "../domain/metrics.ts";
 import type { PaymentMessage } from "../domain/settlement.ts";
-import type { QueueAccess } from "../domain/queue.ts";
+import type { QueueAccess, QueueSettings } from "../domain/queue.ts";
 import type { Shopper } from "../domain/shopping.ts";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -22,6 +22,7 @@ export interface ApiBindings extends PaymentBindings, MetricBindings {
   SETTLEMENT_QUEUES?: { payments: string; outbox: string };
   PAYMENT_EVENTS?: { send(message: PaymentMessage): Promise<unknown> };
   OUTBOX_QUEUE?: { send(message: { outboxId: string }): Promise<unknown> };
+  applySaleStatus?: (settings: QueueSettings, status: "paused" | "on_sale", revision: number) => Promise<void>;
   shoppingRuntime?: {
     shopper(name: string): Shopper;
     cache(): Promise<CacheAccess>;
@@ -34,6 +35,11 @@ export interface ApiBindings extends PaymentBindings, MetricBindings {
   ADMISSION_KEYS?: string;
   TICKET_KEYS?: string;
   GATE_DEVICES?: string;
+  STAFF_AUTH_MODE?: string;
+  STAFF_ACCESS_ISSUER?: string;
+  STAFF_ACCESS_AUDIENCE?: string;
+  STAFF_GRANTS?: string;
+  STAFF_LOCAL_AUTH?: string;
   QUEUE_TURNSTILE_ACTION?: string;
   HYPERDRIVE?: { connectionString: string };
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -50,6 +56,7 @@ export interface ApiEnv {
     member: Member;
     sessionToken: string;
     sessionExpires: number;
+    staffId: string;
     gate: { deviceId: string; performanceId: string };
   };
 }
@@ -60,6 +67,7 @@ const problems = {
   sold_out: [409, "希望枚数を確保できません"],
   limit_exceeded: [422, "この日程の購入上限を超えています"],
   sale_paused: [503, "新しい購入の受付を一時停止しています"],
+  sale_conflict: [409, "日程の現在の状態では販売を切り替えられません"],
   order_conflict: [409, "注文の現在の状態では決済を開始できません"],
   invalid_input: [400, "入力を確認してください"],
   unauthenticated: [401, "ログインが必要です"],

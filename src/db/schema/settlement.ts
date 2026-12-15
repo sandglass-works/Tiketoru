@@ -56,15 +56,29 @@ export const paymentEvents = pgTable(
   ],
 );
 
+const requestColumns = () => ({
+  key: text("key").notNull(),
+  requestHash: text("request_hash").notNull(),
+  responseStatus: integer("response_status"),
+  responseBody: jsonb("response_body"),
+  createdAt: createdAt(),
+});
+
+export const staffOperationRequests = pgTable(
+  "staff_operation_requests",
+  {
+    staffId: text("staff_id").notNull(),
+    ...requestColumns(),
+    deliveryId: text("delivery_id"),
+  },
+  (t) => [primaryKey({ columns: [t.staffId, t.key] })],
+);
+
 export const idempotencyKeys = pgTable(
   "idempotency_keys",
   {
     userId: ref("user_id", () => users.id).notNull(),
-    key: text("key").notNull(),
-    requestHash: text("request_hash").notNull(),
-    responseStatus: integer("response_status"),
-    responseBody: jsonb("response_body"),
-    createdAt: createdAt(),
+    ...requestColumns(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
 );

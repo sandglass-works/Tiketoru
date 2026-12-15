@@ -78,6 +78,7 @@ export interface Shopper {
   commit(holdId: string): Promise<boolean>;
   ticketsIssued(holdId: string, notificationId: string, confirmedAt: number): Promise<void>;
   finishOrder(holdId: string): Promise<void>;
+  voidInventory(holdId: string): Promise<void>;
   closeOrder(holdId: string): Promise<void>;
   release(holdId: string): Promise<boolean>;
 }

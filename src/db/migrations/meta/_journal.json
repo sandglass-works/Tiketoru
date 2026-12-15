@@ -43,6 +43,13 @@
       "when": 1797237103055,
       "tag": "0005_stripe_checkout_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797238914086,
+      "tag": "0006_staff_operations",
+      "breakpoints": true
     }
   ]
 }

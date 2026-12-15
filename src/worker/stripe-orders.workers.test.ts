@@ -6,8 +6,8 @@ import { afterEach, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
 import { orderFixture, sendRequest } from "../../tests/workers/orders.ts";
 import { withDatabase } from "../db/connection.ts";
-import { changeOrder } from "../db/orders.ts";
-import { outbox, payments, paymentEvents, refunds } from "../db/schema/settlement.ts";
+import { staffCaller } from "../../tests/workers/staff.ts";
+import { payments, paymentEvents, refunds } from "../db/schema/settlement.ts";
 import { tickets } from "../db/schema/sales.ts";
 import { now } from "../lib/time.ts";
 import { PaymentUnavailable } from "../payments/provider.ts";
@@ -43,7 +43,7 @@ it("新しい注文の決済先を選び、保存済み試行にはその試行�
 });
 
 it.skipIf(!inject("workerDatabaseUrl"))(
-  "Checkout の署名済み通知と返金を再配送しても、発券と返金完了の計測は一度",
+  "Checkout の署名済み通知と運営スタッフの返金を再配送しても、発券と返金完了の計測は一度",
   async () => {
     if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
@@ -125,13 +125,20 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       expect(await db.select().from(paymentEvents).where(eq(paymentEvents.providerEventId, event.id))).toHaveLength(1);
       expect(await db.select().from(tickets).where(eq(tickets.performanceId, performanceId))).toHaveLength(2);
 
-      const refundId = crypto.randomUUID();
-      const outboxId = crypto.randomUUID();
-      await db.transaction(async (tx) => {
-        await changeOrder(tx, orderId, "refund_pending");
-        await tx.insert(refunds).values({ id: refundId, paymentId, amountYen: session.amount_total });
-        await tx.insert(outbox).values({ id: outboxId, topic: "refund", payload: { orderId, paymentId, refundId } });
-      });
+      const staff = staffCaller(["refundOrder"]);
+      const deliveries: { outboxId: string }[] = [];
+      const requested = await staff.post(
+        "/orders/" + orderId + "/refund",
+        { reason: "purchase_canceled" },
+        crypto.randomUUID(),
+        { ...staff.bindings, OUTBOX_QUEUE: { send: async (body) => deliveries.push(body) } },
+      );
+      expect(requested.status).toBe(202);
+      const { refundId } = z.object({ refundId: z.uuid() }).parse(await requested.json());
+      expect(deliveries).toHaveLength(1);
+      const [delivery] = deliveries;
+      if (!delivery) throw new Error("運営スタッフの返金依頼が必要です");
+      const { outboxId } = delivery;
 
       const receipt = {
         id: "re_" + refundId,

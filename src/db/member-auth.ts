@@ -20,6 +20,12 @@ function codeDigest(secret: string, id: string, code: string) {
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
+export function matchesTokenHash(token: string, hash: string) {
+  const expected = Buffer.from(hash, "hex"),
+    submitted = Buffer.from(tokenHash(token), "hex");
+  return expected.length === submitted.length && timingSafeEqual(expected, submitted);
+}
+
 async function latestChallenge(tx: Transaction, email: string) {
   // 新規会員ではロックする行がまだ無い。citext の比較と同じ宛先の発行・照合を順に通す。
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(lower(${email}::text), 0))`);

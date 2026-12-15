@@ -216,22 +216,10 @@ it("同一の期限まで延長し、決済中の解放を防ぎ、在庫確定�
 });
 
 it("複数区画の一部が期限切れなら再配送でも確定を失敗にし、確定済みの区画を追跡できる", async () => {
-  const { shopper, performance, member, start } = await fixture();
-  const blocks = ["a", "b"].map((id) => ({ name: inventoryName(performance, id, 0), seatIds: [id] }));
-  const target: Selection = {
-    kind: "reserved",
-    blocks,
-    items: ["a", "b"].map((seatId) => ({ seatId, ticketTypeId: "type", priceYen: 1000 })),
-  };
-  await start();
-  const held = await shopper.hold("order", performance, member, target, blocks, {
-    quantity: 0,
-    confirmedIds: [],
-    limit: 2,
-  });
-  if (held.code !== "held") throw new Error("仮押さえが必要です");
-  await shopper.checkout(held.holdId);
-  const stub = (id: string) => exports.SeatSection.getByName(inventoryName(performance, id, 0));
+  const room = await fixture();
+  const { shopper } = room;
+  const { held, stub } = await holdTwoSections(room);
+
   await runInDurableObject(stub("b"), (_, ctx) => {
     ctx.storage.sql.exec("UPDATE holds SET expiresAt=0 WHERE holdId=?", held.holdId);
   });
@@ -268,4 +256,38 @@ it("再入場後に前の注文が決着しても新しい購入枠を保ち、�
   await shopper.finishOrder(current.holdId);
   expect((await shard.report()).occupied).toBe(0);
   expect(await shopper.visit()).toBe(false);
+});
+
+async function holdTwoSections({ shopper, performance, member, start }: Awaited<ReturnType<typeof fixture>>) {
+  const blocks = ["a", "b"].map((id) => ({ name: inventoryName(performance, id, 0), seatIds: [id] }));
+  const target: Selection = {
+    kind: "reserved",
+    blocks,
+    items: ["a", "b"].map((seatId) => ({ seatId, ticketTypeId: "type", priceYen: 1000 })),
+  };
+  await start();
+  const held = await shopper.hold("order", performance, member, target, blocks, {
+    quantity: 0,
+    confirmedIds: [],
+    limit: 2,
+  });
+  if (held.code !== "held") throw new Error("仮押さえが必要です");
+  await shopper.checkout(held.holdId);
+  const stub = (id: string) => exports.SeatSection.getByName(inventoryName(performance, id, 0));
+  return { held, stub };
+}
+
+it("返金の解放が区画の途中で切れても再配送で揃い、再販売した席を取り消さない", async () => {
+  const room = await fixture();
+  const { shopper } = room;
+  const { held, stub } = await holdTwoSections(room);
+  expect(await shopper.commit(held.holdId)).toBe(true);
+  expect(await stub("a").void(held.holdId)).toBe(true);
+  await evictDurableObject(shopper);
+  await shopper.voidInventory(held.holdId);
+  expect(await stub("b").available()).toEqual(["b"]);
+  const next = { holdId: "next", memberId: "another", expiresAt: now().getTime() + 60000 };
+  expect(await stub("a").hold(next, ["a"])).toBe("held");
+  await shopper.voidInventory(held.holdId);
+  expect(await stub("a").available()).toEqual([]);
 });

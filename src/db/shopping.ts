@@ -1,7 +1,7 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, exists, inArray, or } from "drizzle-orm";
 import type { Database } from "./connection.ts";
 import { performanceSeats, seats, ticketTypes } from "./schema/catalog.ts";
-import { accountPurchases, orders } from "./schema/sales.ts";
+import { accountPurchases, orderItems, orders, tickets } from "./schema/sales.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { seatSections } from "../domain/inventory-layout.ts";
 
@@ -15,7 +15,19 @@ export async function purchaseCount(db: Database, performanceId: string, memberI
       and(
         eq(orders.performanceId, accountPurchases.performanceId),
         eq(orders.userId, accountPurchases.userId),
-        eq(orders.status, "confirmed"),
+        or(
+          eq(orders.status, "confirmed"),
+          and(
+            eq(orders.status, "refund_pending"),
+            exists(
+              db
+                .select({ id: tickets.id })
+                .from(tickets)
+                .innerJoin(orderItems, eq(orderItems.id, tickets.orderItemId))
+                .where(eq(orderItems.orderId, orders.id)),
+            ),
+          ),
+        ),
       ),
     )
     .where(and(eq(accountPurchases.performanceId, performanceId), eq(accountPurchases.userId, memberId)));

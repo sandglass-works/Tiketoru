@@ -7,6 +7,7 @@ import { COOKIE_ATTRIBUTES, requireMember, SESSION_COOKIE } from "./member.ts";
 import { ticketApi } from "./tickets.ts";
 import { orderApi } from "./orders.ts";
 import { shopping } from "./shopping.ts";
+import { staffApi } from "./staff.ts";
 import { catalog } from "./catalog.ts";
 import { mailSender } from "./mail.ts";
 import { verifyTurnstile } from "./turnstile.ts";
@@ -25,6 +26,7 @@ const app = apiRouter()
     c.header("Cache-Control", "private, no-store");
     return next();
   })
+  .route("/staff", staffApi)
   .route("/", catalog)
   .route("/", shopping)
   .route("/", queue)

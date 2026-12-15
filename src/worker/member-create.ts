@@ -1,39 +1,16 @@
-import { createHash } from "node:crypto";
+import { requestKey, fingerprint, restore, storable } from "./request-key.ts";
 import type { Context } from "hono";
 import { z } from "zod";
 import type { Transaction } from "../db/connection.ts";
-import { claimRequest, finishRequest, runOnce, type StoredResponse } from "../db/idempotency.ts";
+import { claimRequest, finishRequest, runOnce } from "../db/idempotency.ts";
 import type { Member } from "../db/member-auth.ts";
 import type { Permission } from "../domain/permissions.ts";
 import { ApiError, database, jsonInput, type ApiEnv } from "./api.ts";
 import { requireMember } from "./member.ts";
 
-/** JSON オブジェクトのキー順や空白で別の要求にならないようにする。配列の順は保つ。 */
-function fingerprint(url: URL, input: unknown) {
-  const canonical = JSON.stringify(["POST", url.pathname + url.search, input], (_key, value: unknown) => {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-  });
-  return createHash("sha256").update(canonical).digest("hex");
-}
-
 function identity(c: Context<ApiEnv>, input: unknown) {
-  const parsed = z.uuid().safeParse(c.req.header("Idempotency-Key"));
-  if (!parsed.success) throw new ApiError("invalid_input");
-  return { member: c.get("member"), key: parsed.data.toLowerCase(), hash: fingerprint(new URL(c.req.url), input) };
-}
-
-async function storable(response: Response): Promise<StoredResponse> {
-  if (response.headers.has("set-cookie")) throw new Error("Cookie を含む応答は保存できません");
-  return {
-    status: response.status,
-    headers: Object.fromEntries(response.headers),
-    text: response.body === null ? null : await response.text(),
-  };
-}
-
-export function restore(result: StoredResponse) {
-  return new Response(result.text, { status: result.status, headers: result.headers });
+  const key = requestKey(c.req.header("Idempotency-Key"));
+  return { member: c.get("member"), key, hash: fingerprint(new URL(c.req.url), input) };
 }
 
 type CreateContext<T> = Context<ApiEnv, string, { out: { json: T } }>;

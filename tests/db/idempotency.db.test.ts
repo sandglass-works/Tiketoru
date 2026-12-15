@@ -3,7 +3,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { expect } from "vitest";
 import type { Transaction } from "../../src/db/connection.ts";
 import { claimRequest, finishRequest, runOnce } from "../../src/db/idempotency.ts";
-import { outbox } from "../../src/db/schema/settlement.ts";
+import { staffRequest } from "../../src/db/staff-operations.ts";
+import { audit } from "../../src/db/audit.ts";
+import { registerEvent } from "../../src/db/register-catalog.ts";
+import { auditLogs, outbox } from "../../src/db/schema/settlement.ts";
 import { dbTest } from "./fixture.ts";
 import { withPeer } from "./postgres.ts";
 
@@ -54,4 +57,26 @@ dbTest("RPC 受付後の中断を同じキーで再開し、並行した完了�
     expect(one).toEqual(two);
     expect(await claimRequest(other, userId, key, "first")).toEqual(one);
   });
+});
+
+dbTest("監査の記録に失敗すると運営操作と受付も巻き戻り、同じキーでやり直せる", async ({ db }) => {
+  const client = drizzle(db),
+    staffId = randomUUID(),
+    key = randomUUID(),
+    eventId = randomUUID(),
+    auditId = randomUUID();
+  const record = { id: auditId, actorId: staffId, action: "registerEvent", targetId: eventId };
+  await client.insert(auditLogs).values(record);
+  const run = (id: string) =>
+    staffRequest(client, staffId, key, "request", async (tx) => {
+      await registerEvent(tx, "監査の確認", eventId);
+      await audit(tx, { ...record, id });
+      return { response: { status: 201, headers: {}, text: eventId } };
+    });
+  await expect(run(auditId)).rejects.toThrow();
+  expect((await db.query("SELECT FROM events WHERE id=$1", [eventId])).rowCount).toBe(0);
+  expect((await db.query("SELECT FROM staff_operation_requests WHERE staff_id=$1", [staffId])).rowCount).toBe(0);
+  const success = await run(randomUUID());
+  expect(await run(auditId)).toMatchObject({ response: success?.response });
+  expect((await db.query("SELECT FROM events WHERE id=$1", [eventId])).rowCount).toBe(1);
 });

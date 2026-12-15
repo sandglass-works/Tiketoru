@@ -4,7 +4,8 @@ import type { Database, Transaction } from "./connection.ts";
 import { changeOrder } from "./orders.ts";
 import { performances, ticketTypes } from "./schema/catalog.ts";
 import { orders, orderItems, tickets, accountPurchases } from "./schema/sales.ts";
-import { auditLogs, outbox, payments, refunds } from "./schema/settlement.ts";
+import { audit } from "./audit.ts";
+import { outbox, payments, refunds } from "./schema/settlement.ts";
 
 type Order = typeof orders.$inferSelect;
 class AllocationConflict extends Error {}
@@ -56,13 +57,29 @@ async function issueTickets(tx: Transaction, order: Order, paymentId: string) {
     .values(notificationTopics.map((topic) => ({ topic, payload: { orderId: order.id, paymentId } })));
 }
 
-async function requestRefund(tx: Transaction, order: Order, paymentId: string, reason: string) {
-  const [refund] = await tx.insert(refunds).values({ paymentId, amountYen: order.totalYen }).returning();
-  if (!refund) throw new Error("返金依頼を保存できません");
-  await tx.insert(outbox).values({ topic: "refund", payload: { orderId: order.id, paymentId, refundId: refund.id } });
+export async function requestRefund(
+  tx: Transaction,
+  order: Order,
+  paymentId: string,
+  reason: string,
+  actorId = "payment-events",
+) {
+  const refundId = crypto.randomUUID(),
+    deliveryId = crypto.randomUUID();
+  await tx.insert(refunds).values({ id: refundId, paymentId, amountYen: order.totalYen });
   await tx
-    .insert(auditLogs)
-    .values({ actorId: "payment-events", action: "refund_requested", targetId: order.id, reason });
+    .insert(outbox)
+    .values({ id: deliveryId, topic: "refund", payload: { orderId: order.id, paymentId, refundId } });
+  await audit(tx, { actorId, action: "refund_requested", targetId: order.id, reason });
+  return { refundId, deliveryId };
+}
+
+export async function issuedPayment(tx: Transaction, id: string) {
+  const [issued] = await tx
+    .select({ paymentId: sql<string>`${outbox.payload}->>'paymentId'` })
+    .from(outbox)
+    .where(and(eq(outbox.topic, "tickets-issued"), sql`${outbox.payload}->>'orderId' = ${id}`));
+  return issued?.paymentId;
 }
 
 export async function paymentOrder(db: Database | Transaction, paymentId: string, lock = false) {
@@ -83,11 +100,8 @@ export async function settle(db: Database, paymentId: string, committed: boolean
     let status = order.status;
     if (["confirmed", "refunded", "refund_pending"].includes(order.status)) {
       // 別の試行が後から成功しても、同じ注文を再発券しない。追加で受領した代金だけを返す。
-      const [issued] = await tx
-        .select({ paymentId: sql<string>`${outbox.payload}->>'paymentId'` })
-        .from(outbox)
-        .where(and(eq(outbox.topic, "tickets-issued"), sql`${outbox.payload}->>'orderId' = ${id}`));
-      if (issued?.paymentId !== paymentId) {
+      const issued = await issuedPayment(tx, id);
+      if (issued !== paymentId) {
         const returned = await tx
           .select({ paymentId: refunds.paymentId })
           .from(payments)

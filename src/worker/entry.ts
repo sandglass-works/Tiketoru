@@ -9,6 +9,11 @@ function runtime(env: ApiBindings, ctx: ExecutionContext): ApiBindings {
   return {
     ...env,
     paymentService: (name) => paymentProvider(env, ctx, exports, name),
+    async applySaleStatus(settings, status, revision) {
+      const coordinator = exports.QueueCoordinator.getByName(settings.performance);
+      await coordinator.initialize(settings);
+      await coordinator.setStatus(status, revision);
+    },
     shoppingRuntime: {
       shopper: (name) => exports.ShopperSession.getByName(name),
       cache: () => caches.open("seat-availability"),

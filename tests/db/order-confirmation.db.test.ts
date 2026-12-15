@@ -1,3 +1,5 @@
+import { purchaseCount } from "../../src/db/shopping.ts";
+import { refundOrder } from "../../src/db/staff-operations.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, sql } from "drizzle-orm";
 import type { Client } from "pg";
@@ -66,7 +68,8 @@ dbTest("重複・逆順の通知と確定の再配送でも、購入枚数と後
   };
   for (const row of completed.pending) {
     const target = await notification(db, row.id);
-    if (!target || target.topic === "refund") throw new Error("配信待ちの行が必要です");
+    if (!target || (target.topic !== "tickets-issued" && target.topic !== "confirmation-email"))
+      throw new Error("配信待ちの行が必要です");
     await finishNotification(db, target, send);
     await finishNotification(db, target, send);
   }
@@ -130,8 +133,8 @@ dbTest("別の試行も遅れて成功したときは確認済みのチケット
     const row = await notification(db, message.id);
     if (row?.topic === "refund") {
       const complete = () => finishRefund(db, row, "refund-" + row.refundId);
-      expect(await complete()).toBe(true);
-      expect(await complete()).toBe(false);
+      expect(await complete()).toEqual({ newlyCompleted: true });
+      expect(await complete()).toEqual({ newlyCompleted: false });
       expect(await notification(db, message.id)).toBeNull();
     }
   }
@@ -140,4 +143,28 @@ dbTest("別の試行も遅れて成功したときは確認済みのチケット
   expect(await items()).toMatchObject([{ status: "valid" }]);
   expect(await db.select().from(refunds).where(eq(refunds.paymentId, id))).toHaveLength(1);
   expect(await db.select().from(refunds).where(eq(refunds.paymentId, success.paymentId))).toHaveLength(0);
+});
+
+dbTest("発券に使った決済のみを運営から返金し、二重配送でも指定席の解放を1回記録する", async ({ db: client }) => {
+  const { db, success, confirm, orderId, performanceId, userId, items, notifications } = await fixture(client);
+  await observePayment(db, "mock", success);
+  await confirm();
+  const staff = crypto.randomUUID();
+  const request = () => db.transaction((tx) => refundOrder(tx, orderId, staff, "purchase_canceled"));
+  const result = await request();
+  if (typeof result === "string") throw new Error("返金を受け付けられません");
+  expect(await request()).toBe("order_conflict");
+  expect(await items()).toMatchObject([{ status: "valid" }]);
+  const row = await notification(db, result.deliveryId);
+  if (row?.topic !== "refund") throw new Error("全額返金の依頼が必要です");
+  expect(row.paymentId).toBe(success.paymentId);
+  const first = await finishRefund(db, row, "receipt");
+  expect(first.newlyCompleted).toBe(true);
+  expect(first.deliveryId).toBeTypeOf("string");
+  expect(await finishRefund(db, row, "receipt")).toEqual({ newlyCompleted: false });
+  expect(await items()).toMatchObject([{ status: "void" }]);
+  expect((await notifications()).filter((r) => r.topic === "void-inventory").map((r) => r.id)).toEqual([
+    first.deliveryId,
+  ]);
+  expect(await purchaseCount(db, performanceId, userId, 1)).toMatchObject({ quantity: 0, confirmedIds: [] });
 });

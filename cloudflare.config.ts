@@ -121,6 +121,14 @@ export default defineConfig(({ mode }) => {
         PAYMENT_EVENTS: bindings.queue<PaymentMessage>({ name: paymentName }),
         OUTBOX_QUEUE: bindings.queue<{ outboxId: string }>({ name: outboxName }),
         TICKET_KEYS: bindings.secret(),
+        STAFF_AUTH_MODE: bindings.text(local ? "local" : "access"),
+        STAFF_GRANTS: bindings.secret(),
+        ...(local
+          ? { STAFF_LOCAL_AUTH: bindings.secret() }
+          : {
+              STAFF_ACCESS_ISSUER: bindings.text(process.env["STAFF_ACCESS_ISSUER"] ?? ""),
+              STAFF_ACCESS_AUDIENCE: bindings.text(process.env["STAFF_ACCESS_AUDIENCE"] ?? ""),
+            }),
         GATE_DEVICES: bindings.secret(),
         ADMISSION_KEYS: local
           ? bindings.text(JSON.stringify([{ kid: "local", secret: randomBytes(32).toString("base64url") }]))

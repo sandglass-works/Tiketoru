@@ -56,11 +56,14 @@ export async function changeSelection(
   selection: Selection,
   holdId: string,
   part: number | null,
-  action: "commit" | "release" | number,
+  action: "commit" | "release" | "void" | number,
 ) {
   for (const stub of inventoryFor(selection, part)) {
     if (action === "release") await stub.release(holdId);
-    else if (!(await (action === "commit" ? stub.commit(holdId) : stub.extend(holdId, action)))) return false;
+    else {
+      const updated = typeof action === "number" ? await stub.extend(holdId, action) : await stub[action](holdId);
+      if (!updated) return false;
+    }
   }
   return true;
 }

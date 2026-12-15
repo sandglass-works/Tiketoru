@@ -1,8 +1,6 @@
 import { Hono, type MiddlewareHandler } from "hono";
-import { timingSafeEqual } from "node:crypto";
-import { Buffer } from "node:buffer";
 import { z } from "zod";
-import { tokenHash } from "../db/member-auth.ts";
+import { matchesTokenHash } from "../db/member-auth.ts";
 import { ownedTickets, recordScan } from "../db/tickets.ts";
 import { can } from "../domain/permissions.ts";
 import { batchLimit, scanInput, verifyTicket } from "../domain/ticket-qr.ts";
@@ -20,8 +18,7 @@ const requireGate: MiddlewareHandler<ApiEnv> = async (c, next) => {
   const token = credentials?.[2];
   if (!token) throw new ApiError("device_unauthenticated");
   const device = secretValue(c.env.GATE_DEVICES, devices).find((item) => item.deviceId === credentials?.[1]);
-  if (!device || !timingSafeEqual(Buffer.from(tokenHash(token), "hex"), Buffer.from(device.hash, "hex")))
-    throw new ApiError("device_unauthenticated");
+  if (!device || !matchesTokenHash(token, device.hash)) throw new ApiError("device_unauthenticated");
   if (!can({ role: "gate" }, "recordEntry")) throw new ApiError("forbidden");
   c.set("gate", { deviceId: device.deviceId, performanceId: device.performanceId });
   return next();

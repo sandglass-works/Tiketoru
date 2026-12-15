@@ -23,6 +23,7 @@ dbTest("空から移行した雛形は設計の全表を持ち、再適用して
     "account_purchases",
     "payment_events",
     "idempotency_keys",
+    "staff_operation_requests",
     "outbox",
     "audit_logs",
     "login_challenges",

@@ -12,16 +12,16 @@ import { withDatabase } from "../db/connection.ts";
 import { orderFixture, placeOrder, sendRequest } from "../../tests/workers/orders.ts";
 import { ticketTypes } from "../db/schema/catalog.ts";
 import { accountPurchases, orderItems, tickets } from "../db/schema/sales.ts";
-import { outbox, payments, paymentEvents, refunds } from "../db/schema/settlement.ts";
+import { auditLogs, outbox, payments, paymentEvents, refunds } from "../db/schema/settlement.ts";
 import { signMockNotification } from "../payments/mock-webhook.ts";
 import { now } from "../lib/time.ts";
-import { changeOrder } from "../db/orders.ts";
+import { staffCaller } from "../../tests/workers/staff.ts";
 import { recordEvent } from "../db/payment-events.ts";
 import { consumeMessage } from "./settlement-queue.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import entry from "./entry.ts";
 import type { ApiBindings } from "./api.ts";
-import { member } from "../../tests/workers/shopping.ts";
+import { enter, member } from "../../tests/workers/shopping.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -32,11 +32,20 @@ it.skipIf(!inject("workerDatabaseUrl"))(
     await withDatabase(env.HYPERDRIVE.connectionString, async (db) => {
       const keyPair = await qrKeyPair();
       const signing = { ...env, TICKET_KEYS: JSON.stringify([keyPair.private]) };
-      const { buyer, holdId, performanceId, ticketTypeId, shard } = await orderFixture(db, (request) =>
+      const { buyer, holdId, performanceId, ticketTypeId } = await orderFixture(db, (request) =>
         sendRequest(request, signing),
       );
       const other = await member(db, (request) => exports.default.fetch(request));
       expect((await other("/orders", "POST", { holdId })).status).toBe(404);
+      const staff = staffCaller(),
+        sale = "/performances/" + performanceId;
+      await enter(other, performanceId);
+      const pauseKey = crypto.randomUUID();
+      expect((await staff.post(sale + "/pause", { reason: "incident" }, pauseKey)).status).toBe(204);
+      expect((await other(sale + "/shopping", "POST", {})).status).toBe(503);
+      const waiting = await member(db);
+      expect((await waiting(sale + "/queue", "POST", { turnstileToken: "dummy" })).status).toBe(201);
+      await expect.poll(async () => (await waiting(sale + "/queue")).json()).toMatchObject({ state: "paused" });
       const key = crypto.randomUUID();
       const [first, replay] = await Promise.all([
         buyer("/orders", "POST", { holdId }, key),
@@ -53,7 +62,12 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       await expect
         .poll(async () => (await (await buyer(path)).json()) as unknown, { timeout: 12000, interval: 300 })
         .toMatchObject({ status: "confirmed", totalYen: 3000 });
-      await expect.poll(async () => (await shard.report()).occupied).toBe(0);
+      expect((await staff.post(sale + "/resume", {})).status).toBe(204);
+      expect((await staff.post(sale + "/pause", { reason: "incident" }, pauseKey)).status).toBe(204);
+      expect((await other(sale + "/shopping", "POST", {})).status).toBe(201);
+      await expect
+        .poll(async () => (await waiting(sale + "/queue")).json(), { timeout: 6000 })
+        .toMatchObject({ state: "admitted" });
       const issued = await db
         .select({ id: tickets.id })
         .from(tickets)
@@ -108,22 +122,33 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         )
         .toBe(2);
 
-      // 運営が注文全体の返金を受け付けた状態から、実際の outbox 消費者と模擬決済を通す。
-      const outboxId = await db.transaction(async (tx) => {
-        await changeOrder(tx, orderId, "refund_pending");
-        const refundId = crypto.randomUUID(),
-          id = crypto.randomUUID();
-        await tx.insert(refunds).values({ id: refundId, paymentId, amountYen: 3000 });
-        await tx.insert(outbox).values({ id, topic: "refund", payload: { orderId, paymentId, refundId } });
-        return id;
-      });
-      await env.OUTBOX_QUEUE.send({ outboxId });
+      const refundPath = path + "/refund",
+        reason = { reason: "purchase_canceled" },
+        refundKey = crypto.randomUUID();
+      const results = await Promise.all([
+        staff.post(refundPath, reason, refundKey),
+        staff.post(refundPath, reason, refundKey),
+      ]);
+      expect(results.map((r) => r.status)).toEqual([202, 202]);
+      expect(await results[0]?.json()).toEqual(await results[1]?.json());
+      expect((await staff.post(refundPath, reason)).status).toBe(409);
+      expect(await db.select().from(refunds).where(eq(refunds.paymentId, paymentId))).toHaveLength(1);
+      expect(
+        (await db.select().from(auditLogs).where(eq(auditLogs.actorId, staff.staffId))).map((a) => a.action).sort(),
+      ).toEqual(["pauseSales", "refund_requested", "resumeSales"]);
       await expect
         .poll(async () => await (await buyer(path)).json(), { timeout: 8000, interval: 300 })
         .toMatchObject({ status: "refunded" });
       for (const { id } of issued) {
         expect(await (await buyer("/tickets/" + id)).json()).toMatchObject({ status: "void", qr: null });
       }
+      const pool = exports.StockPool.getByName(inventoryName(performanceId, ticketTypeId, 0));
+      await expect.poll(async () => (await pool.counts()).sold, { timeout: 8000 }).toBe(0);
+      expect((await db.select().from(ticketTypes).where(eq(ticketTypes.id, ticketTypeId)))[0]?.sold).toBe(0);
+      expect(
+        (await db.select().from(accountPurchases).where(eq(accountPurchases.performanceId, performanceId)))[0]
+          ?.quantity,
+      ).toBe(0);
       const nextScan = { ...scan, scanId: crypto.randomUUID() };
       expect(await (await sync([nextScan, scan])).json()).toEqual({
         results: [
