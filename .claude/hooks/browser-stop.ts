@@ -4,28 +4,37 @@ import { devOrigin, profileOf } from "../../scripts/browser/config.ts";
 import { browserPids, processes, sessionChildren } from "../../scripts/browser/processes.ts";
 import { cwdOf, listeners, mainRootOf } from "../../scripts/worktree/git.ts";
 import { owns } from "../../scripts/worktree/layout.ts";
-import { workTreeOf } from "./lib/repo.ts";
+import { workTreeOf, type WorkTree } from "./lib/repo.ts";
 import { firstTimeInSession } from "./lib/rules.ts";
+import { finishSave, recordSave } from "./browser-save.ts";
+import type { HookInput } from "./lib/types.ts";
 
-interface Event {
-  cwd?: string;
-  session_id?: string;
+interface Event extends HookInput {
   hook_event_name?: string;
   stop_hook_active?: boolean;
-  tool_name?: string;
+  tool_response?: unknown;
 }
 
 export function onEvent(input: Event): string | undefined {
   const tree = input.cwd && workTreeOf(input.cwd);
   const id = input.session_id;
-  if (!tree || !id || !/^[\w-]+$/.test(id) || input.stop_hook_active) return;
+  if (!tree || !id || !/^[\w-]+$/.test(id)) return;
   const mark = join(tree.root, "scratch", "playwright", "activity", id);
+  const save = mark + ".save";
   if (input.hook_event_name === "PostToolUse" && input.tool_name?.startsWith("mcp__playwright__")) {
     mkdirSync(dirname(mark), { recursive: true });
     writeFileSync(mark, "");
+    recordSave(save, devOrigin(tree.root, tree.isMainClone), input);
     return;
   }
   if (input.hook_event_name !== "Stop") return;
+  const reminder = finishSave(save);
+  if (input.stop_hook_active) return;
+  const cleanup = cleanupReminder(tree, id, mark);
+  return [reminder, cleanup].filter(Boolean).join("\n") || undefined;
+}
+
+function cleanupReminder(tree: WorkTree, id: string, mark: string) {
   const rows = processes();
   const descendants = sessionChildren(rows, process.ppid);
   if (!descendants.size) return;

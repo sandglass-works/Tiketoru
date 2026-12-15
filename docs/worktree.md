@@ -39,6 +39,10 @@ Claude Code は、信頼済みのリポジトリでプロジェクト設定の `
 
 `scratch/playwright/profile/` にこの worktree 専用の永続プロファイルを置く。画像は `screenshots/`、MCP の出力は `.playwright-mcp/` に置く。いずれも gitignore 済み。手元の画面確認の手順は skill `verify-ui`、テストの時刻帯は [testing.md](testing.md)。
 
+保存・確定を通すときは、空きポートのある worktree で Docker を起動して `pnpm ui:dev` を実行する。専用の PostgreSQL コンテナにサンプル公演を投入し、発券用の一時鍵と永続化しない Worker を使う。確認後は `browser_close` で閉じ、同じ worktree で `pnpm dev:stop` を実行する。起動時に取得したコンテナ ID の DB と今回の Worker の状態が破棄される。次の起動では初期データに戻る。通常の `pnpm dev` の DB は停止しても元に戻らない。
+
+Stop フックは Playwright の操作で購入画面や保存ボタンを確認し、ログインやキャンセルなどの操作だけで成功表示が見えなかったとき、ターンの終わりに一度だけ知らせる。通知は作業場所とセッションごとに分ける。画面の読み取りだけなら知らせない。判定用の印には入力内容や応答本文を残さない。
+
 | 操作 | どこまで閉じるか |
 | --- | --- |
 | `browser_close` | その接続で開いたブラウザを閉じる。人が先に起動していた dev サーバーを使ったときはここまで |
