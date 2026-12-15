@@ -71,6 +71,7 @@ export function isLinked(dir: string): boolean {
 export interface WorktreeEntry {
   readonly path: string;
   readonly head: string;
+  readonly locked: boolean;
   /** 出しているブランチ（`refs/heads/` を外した名前）。detached なら `undefined`。 */
   readonly branch: string | undefined;
 }
@@ -83,6 +84,7 @@ export function listWorktrees(main: string): WorktreeEntry[] {
     if (path === undefined) continue;
     out.push({
       path,
+      locked: /^locked(?: |$)/m.test(block),
       head: /^HEAD (\w+)$/m.exec(block)?.[1] ?? "",
       branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1],
     });

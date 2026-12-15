@@ -5,7 +5,7 @@
  * 1本消す順番:
  *   1. その worktree の dev サーバーを止める（`.dev-port` で listen していて、cwd がその中のものだけ。ポートは持ち主の証明にならない）
  *   2. まだ中で動いているプロセスがあれば、何も消さずに理由と PID を出す（動いている側はファイルを見失って黙って止まる）
- *   3. `git worktree remove`。**`--force` は付けない**（未コミットの変更か追跡外のファイルがあれば git が断る＝何も消さない）
+ *   3. その作業場所の Compose を片づけてから `git worktree remove`。**`--force` は付けない**（途中で変更されたら Git が断る）
  *   4. ブランチは消さない（push 済みの作業や PR の元なので。マージ済みのブランチは prune.ts が消す）
  *
  * 判定は**渡されたパスのリポジトリ**で行う（スクリプトの置き場ではなく）。置き場で決めると、worktree の中から
@@ -27,6 +27,7 @@ import {
   topOf,
   WorktreeError,
 } from "./git.ts";
+import { downWorktree } from "./docker.ts";
 import { homeOf, MAIN_DEV_PORT, owns, readDevPort } from "./layout.ts";
 
 const log = (message: string) => say("wt:rm", message);
@@ -100,12 +101,15 @@ export function removeWorktree(target: string, cwd: string): boolean {
   } catch {
     throw new WorktreeError(`${path} は git の作業ツリーではない`);
   }
-  if (!listWorktrees(main).some((w) => w.path === path)) {
+  if (main !== mainRootOf(cwd)) throw new WorktreeError(`${path} は別のリポジトリの作業場所`);
+  const entry = listWorktrees(main).find((w) => w.path === path);
+  if (!entry) {
     throw new WorktreeError(`${path} は worktree として登録されていない（\`git worktree list\` で確かめる）`);
   }
   if (path === main || topOf(path) !== path)
     throw new WorktreeError(`${path} はメインの作業場所か worktree の頂点ではない`);
 
+  if (entry.locked) throw new WorktreeError(`${path} はロックされている`);
   closeWorktreeMcp(path);
   reapBrowsers(path, false);
   const stopped = stopDevServer(path);
@@ -118,6 +122,7 @@ export function removeWorktree(target: string, cwd: string): boolean {
     log(`${path} を残した: ${reason}`);
     return false;
   }
+  downWorktree(main, path);
   try {
     git(main, ["worktree", "remove", path]);
   } catch (error) {
