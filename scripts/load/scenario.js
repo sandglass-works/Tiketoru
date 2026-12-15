@@ -2,9 +2,11 @@ import http from "k6/http";
 import exec from "k6/execution";
 import { Counter, Rate, Trend } from "k6/metrics";
 import { fail, sleep } from "k6";
+import { arrivalPlan } from "./arrivals.ts";
 
 // Node が専用 DB に用意した、実行ごとの日程と会員。各反復は1人分の Cookie だけを持つ。
 const trial = JSON.parse(open(__ENV.TRIAL_FILE));
+const arrivals = arrivalPlan(trial.rate, trial.seconds);
 const origin = "http://127.0.0.1:" + trial.port;
 const base = "/performances/" + trial.performanceId;
 const results = new Counter("trial_results");
@@ -19,8 +21,8 @@ export const options = {
       executor: "constant-arrival-rate",
       rate: trial.rate,
       timeUnit: "1s",
-      duration: trial.seconds + "s",
-      preAllocatedVUs: trial.tokens.length,
+      duration: arrivals.durationMs + "ms",
+      preAllocatedVUs: arrivals.preAllocatedVUs,
       gracefulStop: "90s",
     },
   },
