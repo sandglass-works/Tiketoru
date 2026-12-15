@@ -1,0 +1,17 @@
+#!/bin/sh
+# shell テストから実機の Docker に接続しない。ls・inspect の結果は1行1件。
+if [ -n "$WT_DOCKER_LOG" ]; then
+  printf '%s %s\n' "$PWD" "$*" >> "$WT_DOCKER_LOG"
+fi
+if [ "$WT_DOCKER_OFF" = 1 ]; then exit 1; fi
+case "$1 $2" in
+  "container ls") printf '%s' "$WT_CONTAINERS" ;;
+  "volume ls") printf '%s' "$WT_VOLUMES" ;;
+  "image ls") printf '%s' "$WT_IMAGE_IDS" ;;
+  "image inspect") printf '%s' "$WT_IMAGES" ;;
+  "compose down")
+    [ -f compose.yaml ] && [ "$COMPOSE_PROJECT_NAME" = "${PWD##*/}" ] && [ "$COMPOSE_FILE" = "$PWD/compose.yaml" ] || exit 1
+    ;;
+  "container rm"|"volume rm"|"image rm") ;;
+  *) exit 1 ;;
+esac

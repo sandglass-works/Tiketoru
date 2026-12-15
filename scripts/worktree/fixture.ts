@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { CHILD_TIMEOUT_MS, childEnv } from "../../tests/lib/child-env.ts";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
 import { onTestFinished } from "vitest";
@@ -38,6 +38,7 @@ export function run(
     cwd,
     env: childEnv({
       ...ID,
+      PATH: [join(import.meta.dirname, "fixtures"), process.env.PATH].join(delimiter),
       WT_INSTALL: INSTALL,
       WT_GH: join(import.meta.dirname, "fixture-gh.sh"),
       WT_TEST_PRS: "[]",

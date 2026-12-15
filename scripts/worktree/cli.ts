@@ -5,7 +5,7 @@
  *                            **stdout には worktree の絶対パスだけを出す**（フックの契約）
  *   setup [<パス>]         … 用意だけやり直す（冪等）
  *   rm [<パス|名前>]       … 1本消す。名前が無ければ標準入力の JSON（WorktreeRemove フック）の worktree_path を読む
- *   prune [--dry-run] [--no-fetch] … マージ済みを片づける
+ *   prune [--dry-run] [--no-fetch] … マージ済みと削除済み worktree の Docker 資源を片づける
  *   dev-stop               … いまの作業場所の dev サーバーだけを止める（名前一致では止めない）
  *
  * 失敗は理由を stderr に出して 1 で終わる（WorktreeCreate は 0 以外なら worktree へ入らない）。全体は docs/worktree.md。

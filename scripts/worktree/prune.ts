@@ -15,8 +15,9 @@
  * dry-run も同じ判定にする（判定を省くと「消す予定」と出して実際は消えない）。消したブランチは戻し方（SHA）を出す。
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pruneDocker } from "./docker.ts";
 import { commonDirOf, git, gitOk, listWorktrees, revOf, say, toStderr, WorktreeError } from "./git.ts";
 import { BASE_BRANCH } from "./layout.ts";
 import { keepReason, removeWorktree } from "./remove.ts";
@@ -107,6 +108,10 @@ function pruneLocked({ main, dryRun, fetch, gh }: PruneOptions): void {
   };
   /** worktree を消せたら true（dry-run は「消す予定」と出して true）。 */
   const removeIdle = (path: string, what: string): boolean => {
+    if (locked.has(path)) {
+      keep(what, "worktree がロックされている");
+      return false;
+    }
     const reason = keepReason(path);
     if (reason !== undefined) {
       keep(what, `worktree ${path} の${reason}`);
@@ -130,7 +135,11 @@ function pruneLocked({ main, dryRun, fetch, gh }: PruneOptions): void {
   // ディレクトリを手で消した worktree の登録だけを落とす（残っているとブランチを消せない）。
   if (!dryRun) git(main, ["worktree", "prune"]);
 
-  const worktrees = listWorktrees(main).filter((w) => w.path !== main);
+  const registered = listWorktrees(main);
+  const locked = new Set(registered.filter((w) => w.locked).map((w) => w.path));
+  pruneDocker(main, dryRun, locked);
+  // dry-run では登録だけが残りうる。既に無い場所で git status を実行しない。
+  const worktrees = registered.filter((w) => w.path !== main && (w.locked || existsSync(w.path)));
   const base = `origin/${BASE_BRANCH}`;
   // detached HEAD の worktree（GitHub への問い合わせが要らないので先に流す）。
   for (const w of worktrees.filter((x) => x.branch === undefined)) {
@@ -138,7 +147,7 @@ function pruneLocked({ main, dryRun, fetch, gh }: PruneOptions): void {
     else keep(`${w.path}（detached）`, `HEAD（${w.head.slice(0, 12)}）が ${base} に無い`);
   }
 
-  const protect = new Set([BASE_BRANCH, listWorktrees(main)[0]?.branch ?? ""]);
+  const protect = new Set([BASE_BRANCH, registered[0]?.branch ?? ""]);
   const candidates = git(main, ["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
     .split("\n")
     .filter((b) => b !== "" && !protect.has(b));
@@ -182,7 +191,7 @@ function pruneLocked({ main, dryRun, fetch, gh }: PruneOptions): void {
   return summary();
 
   function summary(): void {
-    if (dryRun) log(`dry-run: 何も消していない（残す ${kept} 件）`);
+    if (dryRun) log(`dry-run: 何も消していない（Git で残す ${kept} 件）`);
     else if (removedWorktrees + removedBranches + kept > 0) {
       log(`worktree ${removedWorktrees} 件・ブランチ ${removedBranches} 件を片づけた（残す ${kept} 件）`);
     }

@@ -12,7 +12,7 @@
 | `pnpm wt:new <名前>` | 作って用意し、stdout にパスだけを出す（Codex と手で作るとき） |
 | `pnpm wt:setup [<パス>]` | 用意だけやり直す（冪等） |
 | `pnpm wt:rm <パス\|名前>` | 1本消す（`ExitWorktree` で消すと `WorktreeRemove` フックが同じものを流す） |
-| `pnpm wt:prune [--dry-run]` | マージ済みを片づける |
+| `pnpm wt:prune [--dry-run]` | マージ済みの worktree・ブランチと削除済み worktree の Docker 資源を片づける。`--dry-run` で候補を確認する |
 | `pnpm dev` / `pnpm dev:stop` | その作業場所の dev サーバーを起動する／止める |
 
 名前は `<種類>-<番号>-<英小文字の短い名前>` → ブランチ `<種類>/<番号>-…`（置き場 `.claude/worktrees/<番号>-…`）。`<番号>` だけなら既にあるブランチへ入り直す。種類の無い `<番号>-…` は止める。番号の無い名前（サブエージェントの自動名）は `wt/<名前>` を呼んだ側の HEAD から切る。
@@ -49,17 +49,34 @@ Claude Code は、信頼済みのリポジトリでプロジェクト設定の `
 
 ## 片づけ
 
-1本消す（`wt:rm`）: その作業場所専用の MCP とブラウザ、dev サーバー（`.dev-port` で listen し、cwd が中のもの）を止める → 中でまだプロセスが動いていれば何も消さずに PID を出す → `git worktree remove`（`--force` なし。未コミット・追跡外のファイルがあれば残す）→ ブランチは残す。判定は渡されたパスのリポジトリで行い、メインと登録外のパスは消さない。
+### 1本消す（`wt:rm`）
+
+1. このリポジトリに登録された worktree か確かめる。メイン、別のリポジトリ、ロック中の worktree は残す。
+2. その作業場所専用の MCP とブラウザ、dev サーバーを止める。中でまだプロセスが動いていれば PID を出して残す。未コミットの変更・追跡外のファイルがある場合も残す。
+3. worktree の中で `docker compose down --rmi local -v --remove-orphans` を実行する。**その worktree の DB ボリュームも消える**。本体の Compose ファイルを拾わないよう、作業場所直下の `compose.yaml` とプロジェクト名を指定する。
+4. `git worktree remove`（`--force` なし）で消す。ブランチは残す。
+
+Docker が動いていなければ「Docker の分が残った」と表示し、Git の片づけを続ける。Docker を起動したら `pnpm wt:prune --dry-run` で確認できる。
+
+### 削除済み worktree の Docker 資源（`wt:prune`）
+
+Git の登録や PR の有無にかかわらず、停止中を含む同じ Compose プロジェクトの全コンテナで `com.docker.compose.project.working_dir` を照合する。全てがこのリポジトリの `.claude/worktrees/` 直下の同じ場所を指し、既定のプロジェクト名が一致し、場所がもう無く、ロックも無い場合だけ消す。コンテナと、同じ `com.docker.compose.project` ラベルのボリューム・ローカルイメージが対象。共有の PostgreSQL イメージは残す。
+
+作業場所が不明なもの、同名で作業場所が複数あるもの、コンテナが無くボリュームやイメージだけのものは「残す」と一覧に出す。名前だけでは別のクローンと区別できない。
+
+### マージ済みの worktree とブランチ（`wt:prune`）
 
 マージ済みの片づけ（`wt:prune`）は、次を**全部**満たすブランチだけを消す。1つでも外れたら理由を出して残す。
 
 1. そのブランチを head にした PR が MERGED（squash merge なので `git branch --merged` では分からない）
 2. ローカルの先頭がその PR の head と同じ、origin に残っていればその先頭も同じ
-3. worktree の中で動いているプロセスも、未コミットの変更・追跡外のファイルも無い（dry-run も同じ判定）
+3. worktree がロックされておらず、中で動いているプロセスも、未コミットの変更・追跡外のファイルも無い（dry-run も同じ判定）
 
 detached HEAD の worktree は、HEAD が `origin/main` に取り込み済みなら 3 を満たすときに消す。守るのは `main` と本体で開いているブランチ。GitHub に問い合わせられなければブランチは何も消さない。消したブランチは戻し方（`git branch <名前> <SHA>`）を出す。
 
-片づけは、必ず通る操作に相乗りさせる。新しいブランチを作る直前（`wt:new`）と、本体での pull の後（`.husky/post-merge`。裏で走らせて pull はすぐ返し、経過は `.git/wt-prune.log`）。定期実行にはしない（寝ている間は動かず、起きている間は作業の最中に消しに来る）。1回だけ飛ばすなら `SKIP_WT_PRUNE=1 git pull`。
+### 自動で片づけるタイミング
+
+Docker 資源とマージ済みの片づけは、必ず通る操作に相乗りさせる。新しいブランチを作る直前（`wt:new`）と、本体での pull の後（`.husky/post-merge`。裏で走らせて pull はすぐ返し、経過は `.git/wt-prune.log`）。定期実行にはしない（寝ている間は動かず、起きている間は作業の最中に消しに来る）。1回だけ飛ばすなら `SKIP_WT_PRUNE=1 git pull`。
 
 **片づかないとき:** `.git/wt-prune.log` か `pnpm wt:prune --dry-run` の「残す」の理由を読む。PID が出ていれば、そのプロセス（開いたままのシェルなど）を閉じる。追跡外のファイルが出ていれば、要らないと確かめてから消すか、生成物なら `.gitignore` に足す。
 
