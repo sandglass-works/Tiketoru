@@ -50,7 +50,7 @@ const app = apiRouter()
     const secret = otpSecret(c.env);
     await verifyTurnstile(c.env, turnstileToken);
     const code = await database(c, (db) => issueCode(db, email, secret));
-    if (code !== null) send(email, { kind: "login-code", code });
+    if (code !== null) await send(email, { kind: "login-code", code });
     return c.body(null, 202);
   })
   .post("/auth/sessions", jsonInput(login), async (c) => {
@@ -60,7 +60,12 @@ const app = apiRouter()
     const session = await database(c, (db) => exchangeCode(db, email, code, secret));
     if (!session) throw new ApiError("invalid_code");
     setCookie(c, SESSION_COOKIE, session.token, { ...COOKIE_ATTRIBUTES, maxAge: SESSION_SECONDS });
-    send(session.member.email, { kind: "login-notice" });
+    try {
+      await send(session.member.email, { kind: "login-notice" });
+    } catch {
+      // コードは消費済み。通知の失敗でログインをやり直させない。
+      console.error({ event: "login_notice_failed" });
+    }
     return c.body(null, 204);
   })
   .delete("/auth/sessions/current", requireMember("endSession"), async (c) => {

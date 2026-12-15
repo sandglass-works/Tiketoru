@@ -1,3 +1,4 @@
+import type { InferEnv, SendEmailBinding } from "cf/config";
 import { isOverloaded, logFailure } from "./failure-log.ts";
 import type { MetricBindings } from "../domain/metrics.ts";
 import type { Report } from "../domain/recovery.ts";
@@ -18,7 +19,8 @@ type CacheAccess = {
   match(key: string): Promise<Response | undefined>;
   put(key: string, response: Response): Promise<void>;
 };
-export interface ApiBindings extends PaymentBindings, MetricBindings {
+type MailBindings = InferEnv<{ env: { EMAIL: SendEmailBinding } }>;
+export interface ApiBindings extends PaymentBindings, MetricBindings, Partial<MailBindings> {
   paymentService?: (name?: PaymentService["name"]) => PaymentService;
   SETTLEMENT_QUEUES?: { payments: string; outbox: string };
   PAYMENT_EVENTS?: { send(message: PaymentMessage): Promise<unknown> };
@@ -47,6 +49,7 @@ export interface ApiBindings extends PaymentBindings, MetricBindings {
   HYPERDRIVE?: { connectionString: string };
   MEMBER_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   MAIL_MODE: string;
+  MAIL_FROM?: string;
   LOGIN_CODE_SECRET?: string;
   siteverify?: typeof fetch;
   TURNSTILE_SECRET?: string;
@@ -90,9 +93,11 @@ type ProblemCode = keyof typeof problems;
 
 export class ApiError extends Error {
   readonly code: ProblemCode;
-  constructor(code: ProblemCode) {
+  readonly retryAfter?: number;
+  constructor(code: ProblemCode, retryAfter?: number) {
     super(code);
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -140,6 +145,8 @@ export function apiRouter() {
     else if (isOverloaded(error) || error instanceof PaymentUnavailable) code = "unavailable";
     else if (error instanceof HTTPException && error.status === 400) code = "invalid_input";
     const response = problem(code);
+    if (error instanceof ApiError && error.retryAfter !== undefined)
+      response.headers.set("Retry-After", String(error.retryAfter));
     if (response.status >= 500) logFailure({ http: c, status: response.status }, error);
     return response;
   });

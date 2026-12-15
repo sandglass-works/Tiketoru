@@ -42,10 +42,30 @@ const stripeOrigin = "https://example.invalid";
 
 function setRemoteSettings() {
   vi.stubEnv("STRIPE_RETURN_ORIGIN", stripeOrigin);
+  vi.stubEnv("MAIL_FROM", "login@example.com");
   for (const [name, value] of Object.entries(remoteSettings)) vi.stubEnv(name, value);
 }
 
 afterEach(() => vi.unstubAllEnvs());
+
+it("本番だけ送信元を検査し、同じアドレスからの送信だけを許す", () => {
+  setRemoteSettings();
+  expect(configure({ mode: "production" }).worker.env).toMatchObject({
+    MAIL_MODE: { value: "send" },
+    MAIL_FROM: { value: "login@example.com" },
+    EMAIL: { type: "send-email", allowedSenderAddresses: ["login@example.com"] },
+  });
+  for (const mode of ["development", "test", "staging"]) {
+    const { env } = configure({ mode }).worker;
+    expect(env).not.toHaveProperty("EMAIL");
+    expect(env).not.toHaveProperty("MAIL_FROM");
+    expect(env["MAIL_MODE"]).toMatchObject({ value: mode === "staging" ? "disabled" : "log" });
+  }
+  for (const invalid of [undefined, "", "  ", "invalid", "a@example.com,b@example.com"]) {
+    vi.stubEnv("MAIL_FROM", invalid);
+    expect(() => configure({ mode: "production" })).toThrow("MAIL_FROM");
+  }
+});
 
 it.each(["staging", "production"])("%s では必須の設定を束縛に渡し、欠けた項目の名前を報告する", (mode) => {
   setRemoteSettings();

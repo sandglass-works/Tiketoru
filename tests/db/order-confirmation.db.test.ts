@@ -70,6 +70,14 @@ dbTest("重複・逆順の通知と確定の再配送でも、購入枚数と後
     const target = await notification(db, row.id);
     if (!target || (target.topic !== "tickets-issued" && target.topic !== "confirmation-email"))
       throw new Error("配信待ちの行が必要です");
+    if (target.topic === "confirmation-email") {
+      await expect(
+        finishNotification(db, target, async () => {
+          throw new Error("配信失敗");
+        }),
+      ).rejects.toThrow("配信失敗");
+      expect(await notification(db, row.id)).not.toBeNull();
+    }
     await finishNotification(db, target, send);
     await finishNotification(db, target, send);
   }

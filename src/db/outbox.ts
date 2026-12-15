@@ -43,7 +43,7 @@ export async function notification(db: Database, id: string) {
 export async function finishNotification(
   db: Database,
   row: Exclude<Awaited<ReturnType<typeof notification>>, null | { topic: "refund" | "sale-status" | "void-inventory" }>,
-  send: (recipient: string, key: string) => void,
+  send: (recipient: string, key: string) => void | Promise<void>,
 ) {
   await db.transaction(async (tx) => {
     const [first] = await tx
@@ -55,8 +55,8 @@ export async function finishNotification(
     if (row.topic === "tickets-issued") {
       await audit(tx, { id: row.id, actorId: "outbox", action: "tickets_issued", targetId: row.orderId });
     } else {
-      // 現在の送信口は同期的なローカルのログ。送信に失敗したら sent_at も戻す。
-      send(row.email, row.id);
+      // 配信の受付まで待ち、失敗したら sent_at も戻す。
+      await send(row.email, row.id);
     }
   });
 }
