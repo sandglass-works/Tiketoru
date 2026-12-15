@@ -1,5 +1,6 @@
 import { isOverloaded, logFailure } from "./failure-log.ts";
 import type { MetricBindings } from "../domain/metrics.ts";
+import type { Report } from "../domain/recovery.ts";
 import type { PaymentMessage } from "../domain/settlement.ts";
 import type { QueueAccess, QueueSettings } from "../domain/queue.ts";
 import type { Shopper } from "../domain/shopping.ts";
@@ -22,6 +23,8 @@ export interface ApiBindings extends PaymentBindings, MetricBindings {
   SETTLEMENT_QUEUES?: { payments: string; outbox: string };
   PAYMENT_EVENTS?: { send(message: PaymentMessage): Promise<unknown> };
   OUTBOX_QUEUE?: { send(message: { outboxId: string }): Promise<unknown> };
+  inspectInventory?: (db: Database, performance: string) => Promise<Report | null>;
+  restoreInventory?: (performance: string, revision: number, requestId: string) => Promise<boolean>;
   applySaleStatus?: (settings: QueueSettings, status: "paused" | "on_sale", revision: number) => Promise<void>;
   shoppingRuntime?: {
     shopper(name: string): Shopper;

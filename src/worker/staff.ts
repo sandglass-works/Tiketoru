@@ -49,7 +49,7 @@ async function operate(
   c: Context<ApiEnv>,
   input: unknown,
   perform: (tx: Transaction, staffId: string) => Promise<StaffResult>,
-  dispatch?: "sale" | "refund",
+  dispatch?: "sale" | "refund" | ((id: string) => Promise<boolean>),
 ) {
   const key = requestKey(c.req.header("Idempotency-Key"));
   const staffId = c.get("staffId");
@@ -63,7 +63,9 @@ async function operate(
   const deliveryId = result.deliveryId;
   if (deliveryId) {
     try {
-      if (dispatch === "sale") {
+      if (typeof dispatch === "function") {
+        if (!(await dispatch(deliveryId))) throw new ApiError("sale_conflict");
+      } else if (dispatch === "sale") {
         const row = await database(c, (db) => notification(db, deliveryId));
         if (row) {
           if (row.topic !== "sale-status") throw new Error("販売操作の配信記録が必要です");
@@ -73,7 +75,8 @@ async function operate(
         if (!c.env.OUTBOX_QUEUE) throw new ApiError("unavailable");
         await c.env.OUTBOX_QUEUE.send({ outboxId: deliveryId });
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
       throw new ApiError("unavailable");
     }
   }
@@ -116,6 +119,35 @@ export const staffApi = new Hono<ApiEnv>()
       return { response: c.json(result, 201) };
     });
   })
+  .get("/performances/:performanceId/inventory", requireStaff("readInventory"), async (c) => {
+    const performance = id(c.req.param("performanceId"));
+    const inspect = c.env.inspectInventory;
+    if (!inspect) throw new ApiError("unavailable");
+    const report = await database(c, (db) => inspect(db, performance));
+    if (!report) throw new ApiError("not_found");
+    return c.json(report);
+  })
+  .post(
+    "/performances/:performanceId/restore",
+    requireStaff("restoreInventory"),
+    jsonInput(z.strictObject({ revision: z.int().nonnegative() })),
+    (c) => {
+      const restoreSeats = c.env.restoreInventory;
+      if (!restoreSeats) throw new ApiError("unavailable");
+      const targetId = id(c.req.param("performanceId"));
+      const input = c.req.valid("json");
+      return operate(
+        c,
+        input,
+        async (tx, actorId) => {
+          const deliveryId = crypto.randomUUID();
+          await audit(tx, { id: deliveryId, actorId, targetId, action: "restore_requested" });
+          return { response: c.body(null, 204), deliveryId };
+        },
+        (deliveryId) => restoreSeats(targetId, input.revision, deliveryId),
+      );
+    },
+  )
   .post("/performances/:performanceId/pause", requireStaff("pauseSales"), jsonInput(pause), (c) =>
     saleChange(c, c.req.valid("json"), "paused"),
   )

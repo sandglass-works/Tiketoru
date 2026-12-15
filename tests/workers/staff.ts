@@ -37,5 +37,13 @@ export function staffCaller(allowed: readonly (typeof staffPermissions)[number][
       config,
     );
   }
-  return { staffId, bindings, post };
+  function get(path: string) {
+    return sendRequest(
+      new Request("https://example.com/api/staff" + path, {
+        headers: { Authorization: "Bearer " + token },
+      }),
+      bindings,
+    );
+  }
+  return { staffId, bindings, post, get, authorization: "Bearer " + token };
 }

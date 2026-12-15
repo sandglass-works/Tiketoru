@@ -1,4 +1,7 @@
 import { exports } from "cloudflare:workers";
+import { recoveryChecks } from "../durable/recovery.ts";
+import { recoveryReport } from "../domain/recovery.ts";
+import { compareSeatInventory } from "./compare-inventory.ts";
 import type { ApiBindings } from "./api.ts";
 import { paymentProvider } from "./payment-provider.ts";
 import { consumeMessage } from "./settlement-queue.ts";
@@ -9,6 +12,14 @@ function runtime(env: ApiBindings, ctx: ExecutionContext): ApiBindings {
   return {
     ...env,
     paymentService: (name) => paymentProvider(env, ctx, exports, name),
+    async inspectInventory(db, performance) {
+      const state = await exports.QueueCoordinator.getByName(performance).saleState();
+      const checks = await recoveryChecks(db, performance, state);
+      if (!checks) return null;
+      return recoveryReport.parse({ ...checks, ...(await compareSeatInventory(db, performance)) });
+    },
+    restoreInventory: (performance, revision, requestId) =>
+      exports.QueueCoordinator.getByName(performance).restoreSeats(revision, requestId),
     async applySaleStatus(settings, status, revision) {
       const coordinator = exports.QueueCoordinator.getByName(settings.performance);
       await coordinator.initialize(settings);
@@ -19,6 +30,11 @@ function runtime(env: ApiBindings, ctx: ExecutionContext): ApiBindings {
       cache: () => caches.open("seat-availability"),
     },
   };
+}
+
+export async function enqueueReview(env: ApiBindings) {
+  if (!env.PAYMENT_EVENTS) throw new Error("照合を起動する決済キューが必要です");
+  await env.PAYMENT_EVENTS.send({ operation: "reconcile" });
 }
 
 /** @public 本番の Worker が公開する入口と DO。 */
@@ -38,8 +54,7 @@ export default {
     );
   },
   async scheduled(_controller: ScheduledController, env: ApiBindings) {
-    if (!env.PAYMENT_EVENTS) throw new Error("照合を起動する決済キューが必要です");
-    await env.PAYMENT_EVENTS.send({ operation: "reconcile" });
+    await enqueueReview(env);
   },
   async queue(batch: MessageBatch<unknown>, env: ApiBindings, ctx: ExecutionContext) {
     const bindings = runtime(env, ctx);

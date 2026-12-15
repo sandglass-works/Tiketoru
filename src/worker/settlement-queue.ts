@@ -1,5 +1,4 @@
 import { recordMetric } from "../domain/metrics.ts";
-import { z } from "zod";
 import type { Database } from "../db/connection.ts";
 import { databaseForDelivery, deliverOperation } from "./operation-delivery.ts";
 import { paymentOrder, settle } from "../db/confirm.ts";
@@ -7,12 +6,10 @@ import { notification, finishNotification } from "../db/outbox.ts";
 import { observePayment, readEvent } from "../db/payment-events.ts";
 import { finishRefund } from "../db/refunds.ts";
 import { reconcile } from "./reconciliation.ts";
-import { orderSources, paymentMessage } from "../domain/settlement.ts";
+import { orderSources, paymentMessage, outboxMessage } from "../domain/settlement.ts";
 import { shopperName } from "../domain/shopping.ts";
 import { ApiError, type ApiBindings } from "./api.ts";
 import { mailSender } from "./mail.ts";
-
-const outboxMessage = z.strictObject({ outboxId: z.uuid() });
 
 export async function consumeMessage(env: ApiBindings, queue: string, body: unknown) {
   if (!env.shoppingRuntime) throw new ApiError("unavailable");

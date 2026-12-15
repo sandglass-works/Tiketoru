@@ -65,7 +65,7 @@ flowchart TB
 | API（Worker の fetch） | 認証・入力の検査・トークンの検証・Durable Objects と DB の呼び出し・決済の通知の受け口 | 状態（毎回 Durable Objects か DB から読む） |
 | 消費者（Worker の queue） | 決済の通知からの確定・返金・発券の通知・メール | 画面への応答 |
 | 定期処理（Worker の scheduled） | 期限直前・期限後の注文の照合（毎分）・outbox の取りこぼしの掃き出し・Durable Objects と DB の突き合わせ | — |
-| `QueueCoordinator`・`QueueShard` | 待合室（[waiting-room.md](waiting-room.md)） | 購入の中身 |
+| `QueueCoordinator`・`QueueShard` | 待合室（[waiting-room.md](waiting-room.md)）。`QueueCoordinator` は日程の停止・再開と[指定席の復元](../ops.md#指定席を写し直す)を直列に実行する | 購入の中身 |
 | `ShopperSession` | 入場トークンの消費・本人の仮押さえと上限・本人の操作の直列化 | 在庫 |
 | `SeatSection`・`StockPool` | 在庫と仮押さえ・確定（commit）・期限切れの解放 | 金額・会員の情報 |
 | `ProviderGate` | 決済サービスの API の流量の枠 | — |

@@ -30,6 +30,16 @@ export class StockPool extends InventoryObject {
     return this.sql.exec<Stock>("SELECT capacity, held, sold, capacity-held-sold AS available FROM pool").one();
   }
 
+  /** 未使用の分割は初期容量のまま。点検のために容量を書き込まない。 */
+  inspect(initial: number) {
+    return this.transact(() => {
+      const row = this.sql.exec<{ initial: number }>("SELECT initial FROM pool").toArray()[0];
+      if (!row) return { held: 0, sold: 0, capacity: initial };
+      if (row.initial !== initial) throw new Error("自由席の初期容量が一致しません");
+      return this.stock();
+    });
+  }
+
   counts() {
     return this.transact(() => this.stock());
   }

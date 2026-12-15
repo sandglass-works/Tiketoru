@@ -79,6 +79,13 @@ export class SeatSection extends InventoryObject {
     });
   }
 
+  heldCount() {
+    return this.transact(
+      () =>
+        this.sql.exec<{ n: number }>("SELECT COALESCE(SUM(quantity), 0) AS n FROM holds WHERE state='held'").one().n,
+    );
+  }
+
   occupiedCount() {
     return this.transact(
       () => this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM seats WHERE holdId IS NOT NULL").one().n,
