@@ -202,7 +202,7 @@ export function stripeOperations(settings: StripeSettings, records: StripeRecord
                   },
                 },
               ],
-              success_url: new URL("/api/orders/" + attempt.orderId, settings.origin).href,
+              success_url: new URL("/orders/" + attempt.orderId, settings.origin).href,
             },
             { idempotencyKey: paymentId },
           );

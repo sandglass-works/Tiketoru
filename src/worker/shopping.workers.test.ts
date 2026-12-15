@@ -70,9 +70,10 @@ it.skipIf(!inject("workerDatabaseUrl"))(
         holds = base + "/holds";
       const first = await member(db),
         second = await member(db);
-      for (const visit of [first, second]) {
-        expect((await visit(base + "/sections")).status).toBe(401);
-        await enter(visit, date.id);
+      const buyers = [first, second];
+      for (const visit of buyers) expect((await visit(base + "/sections")).status).toBe(401);
+      await enter(buyers, date.id);
+      for (const visit of buyers) {
         const key = crypto.randomUUID();
         const start = await visit(base + "/shopping", "POST", {}, key);
         expect(start.status).toBe(201);
@@ -82,14 +83,29 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       const summary = await first(base + "/sections");
       expect(summary.status).toBe(200);
       const { sections } = z
-        .object({ sections: z.array(z.object({ sectionId: z.uuid(), available: z.number() })).nonempty() })
+        .object({
+          sections: z
+            .array(
+              z.object({ sectionId: z.uuid(), name: z.string().min(1), sortOrder: z.number(), available: z.number() }),
+            )
+            .nonempty(),
+        })
         .parse(await summary.json());
       const section = sections[0];
       if (!section) throw new Error("区画が必要です");
       const path = base + "/sections/" + section.sectionId + "/seats";
       const snapshot = await first(path);
       expect(snapshot.headers.get("Cache-Control")).toBe("private, no-store");
-      const seats = z.object({ availableSeats: z.array(z.uuid()) }).parse(await snapshot.json()).availableSeats;
+      const { availableSeats: seats, seats: labels } = z
+        .object({
+          availableSeats: z.array(z.uuid()),
+          seats: z.array(z.object({ seatId: z.uuid(), name: z.string().min(1) })),
+        })
+        .parse(await snapshot.json());
+      expect(section).toMatchObject({ name: "第1区画", sortOrder: 0, available: seats.length });
+      const labeledIds = new Set(labels.map((s) => s.seatId));
+      expect(labeledIds.size).toBe(labels.length);
+      expect(seats.filter((id) => !labeledIds.has(id))).toEqual([]);
       const seat = seats[0],
         other = seats[1];
       if (!seat || !other) throw new Error("空席が2席必要です");
@@ -135,7 +151,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       const base = "/performances/" + performanceId;
       const buyer = await member(db),
         waiting = await member(db);
-      for (const call of [buyer, waiting]) await enter(call, performanceId);
+      await enter([buyer, waiting], performanceId);
       expect((await buyer(base + "/shopping", "POST", {})).status).toBe(201);
       await db.update(performances).set({ status: "paused" }).where(eq(performances.id, performanceId));
       const paused = await waiting(base + "/shopping", "POST", {});

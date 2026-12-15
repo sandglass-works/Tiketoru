@@ -40,6 +40,7 @@
 | 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない。本番ビルドの生成物を同じ CLI の `cf deploy --prebuilt --dry-run` で再ビルド・認証なしに検査できる | #3・#5・#41 |
 | ゲートの所要時間 | Vitest のレポーター・テストのメタデータ・Node の `performance.now()` | ファイルとケースは Vitest の実測を使い、子プロセスだけを別に計時する。端末向けのログの書式に依存しない | #56 |
 | テスト | Vitest・`@cloudflare/vitest-plugin`・Vitest のブラウザモード（Playwright） | 層ごとに同じ道具で回せる。Durable Objects・Queues を手元で再現できる | #3・#8・#17 |
+| チケットの QR 描画 | qrcode.react | API が署名した文字列を会員の端末内で SVG にする。ブラウザ標準の BarcodeDetector は読み取り用 | #37 |
 | 開発中の画面確認 | 固定済みの Playwright に同梱の MCP。ブラウザの所有は作業場所ごとのプロファイルで確認 | 自動テストと同じ Chromium を使い、並行する worktree ごとに起動と終了を分ける | #25 |
 | 負荷試験 | 手元の公式 k6 実行ファイル | 到着の速さで負荷を掛ける実行方式（arrival-rate）で「毎秒何人来るか」を再現できる。worktree のポートへ直接接続し、使った版を結果に記録する（[load-test-plan.md](load-test-plan.md)） | #3・#39 |
 | lint・整形 | eslint（自前のルール）・oxlint（画面）・prettier | 自前のルールを eslint の形で持てる。Vite+（`vp`）は道具が二重になるので採らない（[architecture.md](architecture.md) の「やらないと決めたこと」） | #5・#8・#17 |
@@ -56,6 +57,7 @@
 | 定期照合と手動実行 | Workers の Cron Trigger と既存の決済 Queue | 毎分の起動と権限付き手動投入が同じ処理を呼ぶ。対象の抽出は PostgreSQL の ID 順のページングで行い、再配送は Queues に任せる | #34 |
 | 決済通知と outbox の再配送 | Cloudflare Queues の個別 ack・retry と DLQ | DB に残した行 ID を送り、処理を完了したメッセージから ack する。DB 記録後の投入失敗も同じ ID で再開できる | #33 |
 | 模擬決済の通知署名と再送 | Web Crypto の HMAC と `AbortSignal.timeout` | 生本文と時刻を検証する。p-retry でも受付の有無は判定できないため、未受付と確認できた一時失敗だけ同じキーで1回再送する。Stripe 公式 SDK の署名検証は #40 で扱う | #32 |
+| 画面の混雑時の再試行 | Hono クライアントの fetch・AbortSignal | GET と冪等キー付き要求で Retry-After に正のゆらぎを加え、ポーリング・フォームとも同じ入口で待機する。問い合わせの周期は TanStack Query が管理する | #37 |
 | 待合室の乱択と境界の写し | Web Crypto の一様乱数・SHA-256、Workers Cache API | 順番と人数の計算は純関数にし、日程の共有情報を拠点で1秒保持する。署名には選定済みの jose を使う | #31 |
 | 入場口のオフライン記録 | Node 標準の `node:sqlite` | 読取をディスクに保存して端末内の重複を一意制約で防ぐ。再起動後も同じ読取 ID で同期できる | #35 |
 | 仮押さえ・在庫の期限 | Durable Objects の SQLite・`transactionSync`・アラーム | 区画内の期限判定と更新を一緒に確定できる。分割間の自由席は移送 ID と移動元別の累計を保存する | #29 |

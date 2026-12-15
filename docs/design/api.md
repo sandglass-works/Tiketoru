@@ -69,7 +69,7 @@
 
 待合室の GET が `admitted` と入場 Cookie を返したら、`…/shopping` に `{}` と `Idempotency-Key` を送る。入場トークンは発行から5分以内に1回消費でき、購入中の状態は10分間の無操作で切れる。一時停止中も購入中の会員は続けられる。
 
-`GET …/sections` は指定席の `sections: [{ sectionId, available }]` と自由席の `general: [{ ticketTypeId, available }]` を返す。`GET …/seats` の `availableSeats` は座席 ID の配列。入場を確認した後、会員情報を含まない空席の写しを拠点で1秒共有する。
+`GET …/sections` は指定席の `sections: [{ sectionId, available }]` と自由席の `general: [{ ticketTypeId, available }]` を返す。`GET …/seats` の `availableSeats` は座席 ID の配列。区画には表示用の `name`・`sortOrder`、座席応答には表示順の `seats: [{ seatId, name, priceYen }]` を含む。入場を確認した後、会員情報を含まない空席の写しを拠点で1秒共有する。
 
 仮押さえは選択した全席または希望枚数を確保できたときに201を返す。期限は確保から10分。自由席の明細は1枚ごとに席種と単価を持つ。解放と後続の注文には返された `holdId` をそのまま使う。
 
@@ -104,12 +104,12 @@
 | メソッドとパス | 内容 |
 | --- | --- |
 | `POST /api/orders` | `{ holdId }` → 201。注文を `pending_payment` で作り、仮押さえを延ばし、決済を始める。決済サービスの画面に渡す値を返す |
-| `GET /api/orders/{orderId}` | 注文の状態。決済の後、画面はこれを問い合わせて結果を待つ |
+| `GET /api/orders/{orderId}` | 注文の状態と `canRetryPayment`。決済の後、画面はこれを問い合わせて結果を待つ |
 | `POST /api/orders/{orderId}/payments` | 決済のやり直し（期限内だけ） |
 | `POST /api/orders/{orderId}/cancel` | 取りやめ → 202。先に決済を取り消してから仮押さえを手放す |
 | `POST /api/webhooks/payments/{provider}` | 決済サービスからの通知。署名を確かめ、`payment_events` に記録して Queues に渡し、2xx を返す。記録できなければ 5xx（相手の再送に任せる） |
 
-決済の結果は、決済サービスの画面から戻ってきたこと（リダイレクト）では決めない。戻り先は `GET /api/orders/{orderId}` を問い合わせるだけ。
+Stripe Checkout からは注文画面 `/orders/{orderId}` に戻る。画面は `GET /api/orders/{orderId}` を問い合わせ、サーバーで確認できた注文状態を表示する。
 
 ### チケットと入場
 
@@ -120,7 +120,7 @@
 | `GET /api/gate/keys` | 入場口が QR の署名を確かめるための公開鍵（鍵の ID つき） |
 | `POST /api/gate/scans` | 入場口が使用済みのチケットをまとめて送る（入場口の端末の認証が要る） |
 
-一覧は `{ tickets: [...] }` で、各要素に `ticketId`・`performanceId`・`ticketTypeId`・`seatId`（自由席は null）・`status` を含む。本人の詳細には `qr` が加わる。値は `valid` なら署名済みの文字列、`used`・`void` なら null。他の会員のチケットは404。
+一覧は `{ tickets: [...] }` で、各要素に `ticketId`・`performanceId`・`ticketTypeId`・`seatId`（自由席は null）・`status` を含む。表示・注文との対応に `eventName`・`startsAt`・`sectionName`・`seatName`・`orderId` を返す。本人の詳細には `qr` が加わる。値は `valid` なら署名済みの文字列、`used`・`void` なら null。他の会員のチケットは404。
 
 端末は `GET /api/gate/keys` の公開 JWK セットを保存し、読取時に署名・用途・担当日程と端末内の使用済み記録を照合する。同期時は同一オリジンの JSON POST に `Authorization: Bearer <端末UUID>.<資格情報>` を付ける。サーバーが資格情報から端末と日程を特定する。
 

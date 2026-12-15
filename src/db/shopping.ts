@@ -1,6 +1,6 @@
 import { and, count, eq, exists, inArray, or } from "drizzle-orm";
 import type { Database } from "./connection.ts";
-import { performanceSeats, seats, ticketTypes } from "./schema/catalog.ts";
+import { performanceSeats, seats, ticketTypes, venueSections } from "./schema/catalog.ts";
 import { accountPurchases, orderItems, orders, tickets } from "./schema/sales.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { seatSections } from "../domain/inventory-layout.ts";
@@ -43,13 +43,24 @@ export function generalTypes(db: Database, performanceId: string) {
 }
 
 export function sectionSizes(db: Database, performanceId: string) {
-  return db
-    .select({ sectionId: seats.sectionId, size: count() })
+  // 日程の座席を区画単位に集計してから、区画ごとに表示名と並び順を取得する。
+  const sizes = db
+    .select({ sectionId: seats.sectionId, size: count().as("size") })
     .from(performanceSeats)
     .innerJoin(seats, eq(seats.id, performanceSeats.seatId))
     .where(eq(performanceSeats.performanceId, performanceId))
     .groupBy(seats.sectionId)
-    .orderBy(seats.sectionId);
+    .as("sizes");
+  return db
+    .select({
+      sectionId: sizes.sectionId,
+      name: venueSections.name,
+      sortOrder: venueSections.sortOrder,
+      size: sizes.size,
+    })
+    .from(sizes)
+    .innerJoin(venueSections, eq(venueSections.id, sizes.sectionId))
+    .orderBy(venueSections.sortOrder, sizes.sectionId);
 }
 
 export async function seatBlocks(
@@ -67,6 +78,7 @@ export async function seatBlocks(
   const rows = await db
     .select({
       seatId: seats.id,
+      name: seats.name,
       sectionId: seats.sectionId,
       sortOrder: seats.sortOrder,
       ticketTypeId: performanceSeats.ticketTypeId,
@@ -75,12 +87,19 @@ export async function seatBlocks(
     .from(performanceSeats)
     .innerJoin(seats, eq(seats.id, performanceSeats.seatId))
     .innerJoin(ticketTypes, eq(ticketTypes.id, performanceSeats.ticketTypeId))
-    .where(and(eq(performanceSeats.performanceId, performanceId), sectionFilter, eq(ticketTypes.kind, "reserved")));
+    .where(and(eq(performanceSeats.performanceId, performanceId), sectionFilter, eq(ticketTypes.kind, "reserved")))
+    .orderBy(seats.sortOrder, seats.id);
   const blocks = seatSections(performanceId, rows).map((part) => ({
     name: inventoryName(performanceId, part.sectionId, part.part),
     seatIds: part.seatIds,
   }));
-  if ("sectionId" in filter) return { initial: blocks, blocks, items: [] };
+  if ("sectionId" in filter)
+    return {
+      initial: blocks,
+      blocks,
+      items: [],
+      seats: rows.map(({ seatId, name, priceYen }) => ({ seatId, name, priceYen })),
+    };
   const wanted = new Set(filter.selection);
   const items = rows
     .filter((r) => wanted.has(r.seatId))
@@ -89,5 +108,5 @@ export async function seatBlocks(
     .map((b) => ({ name: b.name, seatIds: b.seatIds.filter((id) => wanted.has(id)) }))
     .filter((b) => b.seatIds.length);
   const names = new Set(selected.map((b) => b.name));
-  return { initial: blocks.filter((b) => names.has(b.name)), blocks: selected, items };
+  return { initial: blocks.filter((b) => names.has(b.name)), blocks: selected, items, seats: [] };
 }

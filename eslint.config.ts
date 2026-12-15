@@ -78,5 +78,17 @@ export default defineConfig(
     ignores: TESTS,
     rules: { "tiketoru/max-lines": ["error", { max: MAX_LINES, root: import.meta.dirname, ledger: MAX_LINES_LEDGER }] },
   },
-  { files: ["src/web/**/*.{ts,tsx}"], extends: [reactHooks.configs.flat.recommended] },
+  {
+    files: ["src/web/**/*.{ts,tsx}"],
+    extends: [reactHooks.configs.flat.recommended],
+    rules: {
+      "no-restricted-globals": ["error", "alert", "confirm"],
+      "no-restricted-properties": [
+        "error",
+        ...["window", "globalThis", "self"].flatMap((object) =>
+          ["alert", "confirm"].map((property) => ({ object, property, message: "ConfirmDialog を使う" })),
+        ),
+      ],
+    },
+  },
 );

@@ -6,7 +6,7 @@
 
 CI と pre-push はどちらも `pnpm gate` を呼ぶ。`scripts/gate.sh` のレーン A が、次の順で同じ作業場所の生成物を検査する。
 
-1. `pnpm build`（`cf build --mode production`）で Worker と画面をビルドする。この工程にだけ、Hyperdrive の ID に全桁ゼロのダミー、レート制限に検査用の名前空間、Turnstile のホスト名に `example.invalid`、Stripe の戻り先に `https://example.invalid` を渡す。通常のビルドでは対象環境の値を渡す。
+1. `pnpm build`（`cf build --mode production`）で Worker と画面をビルドする。この工程にだけ、Hyperdrive の ID に全桁ゼロのダミー、レート制限に検査用の名前空間、Turnstile のホスト名に `example.invalid`、公開サイトキーに `public-example`、Stripe の戻り先に `https://example.invalid` を渡す。通常のビルドでは対象環境の値を渡す。
 2. ビルドが成功したら `pnpm deploy:check`（`cf deploy --prebuilt --dry-run`）で直前の生成物を読む。固定版の CLI で、ログイン・API トークンなしで Worker の束縛と静的ファイルを検査できる。ビルド失敗時には以前の生成物を使わない。
 
 dry-run が検査するのはローカルの生成物まで。実環境の資源の存在、DB への接続、secret の内容は各環境の担当者が確認する。ゲートの生成物にはダミー値が入るので、実環境用には対象の値でビルドし直す。
@@ -22,9 +22,9 @@ dry-run が検査するのはローカルの生成物まで。実環境の資源
 | Queues | Worker 名に `-payment-events` と `-outbox` を付けた2本と、それぞれの末尾に `-dlq` を付けた2本を対象アカウントに用意する。作成には `pnpm exec cf queues create --queue-name <名前>` を使う。通常キューの consumer と転送先の DLQ は Worker 設定の `triggers.queue` が結ぶ。 |
 | Durable Objects | `worker.exports` で指定したクラスを SQLite ストレージで作成する設定を確認する。名前空間は Worker のデプロイで作成される。模擬決済の `MockPayment` は staging にだけ含める。 |
 | Analytics Engine | 対象アカウントで有効にし、束縛 `BUSINESS_METRICS` のデータセット名を確認する。Worker 名のハイフンをアンダースコアに変え、末尾に `_business` を付けた名前になる。 |
-| レート制限・Turnstile | 会員向けのレート制限に環境別の数値の名前空間を割り当て、`MEMBER_LIMIT_NAMESPACE` に渡す。Turnstile のウィジェットに対象ホストを登録し、同じホスト名（スキーム・パスを含めない）を `TURNSTILE_HOSTNAME` に渡す。 |
+| レート制限・Turnstile | 会員向けのレート制限に環境別の数値の名前空間を割り当て、`MEMBER_LIMIT_NAMESPACE` に渡す。Turnstile のウィジェットに対象ホストを登録し、同じホスト名（スキーム・パスを含めない）を `TURNSTILE_HOSTNAME` に、ウィジェットの公開サイトキーを `TURNSTILE_SITE_KEY` に渡す。 |
 
-`HYPERDRIVE_ID`、`MEMBER_LIMIT_NAMESPACE`、`TURNSTILE_HOSTNAME` はビルド時の必須設定。staging・production では未設定・空文字・空白だけの値で設定の評価が失敗し、エラーに変数名が出る。development・test は手元用の束縛で動く。
+`HYPERDRIVE_ID`、`MEMBER_LIMIT_NAMESPACE`、`TURNSTILE_HOSTNAME`、`TURNSTILE_SITE_KEY` はビルド時の必須設定。staging・production では未設定・空文字・空白だけの値で設定の評価が失敗し、エラーに変数名が出る。development・test は手元用の束縛で動く。
 
 本番の新規注文は常に Stripe を使う。staging で Stripe Sandbox を使うときは `PAYMENT_PROVIDER=stripe` を指定する。どちらも Checkout の戻り先 `STRIPE_RETURN_ORIGIN` が必須で、認証情報を含まない HTTPS の URL からオリジンを取り出せないとビルドが止まる。staging で新規注文を模擬決済に戻しても、既存の Stripe 注文の照合・返金には戻り先と鍵を引き続き渡す。`STRIPE_LIMITS` は省略時に[既定の流量枠](design/architecture.md#stripe-checkout)を使う。
 

@@ -2,12 +2,18 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Scan } from "../domain/ticket-qr.ts";
 import type { Database } from "./connection.ts";
 import { tokenHash } from "./member-auth.ts";
+import { events, performances, seats, venueSections } from "./schema/catalog.ts";
 import { gateScans, orderItems, tickets } from "./schema/sales.ts";
 
 export function ownedTickets(db: Database, memberId: string, ticketId?: string) {
   return db
     .select({
       ticketId: tickets.id,
+      orderId: orderItems.orderId,
+      eventName: events.name,
+      startsAt: performances.startsAt,
+      seatName: seats.name,
+      sectionName: venueSections.name,
       performanceId: tickets.performanceId,
       seatId: tickets.seatId,
       ticketTypeId: orderItems.ticketTypeId,
@@ -15,6 +21,10 @@ export function ownedTickets(db: Database, memberId: string, ticketId?: string) 
     })
     .from(tickets)
     .innerJoin(orderItems, eq(orderItems.id, tickets.orderItemId))
+    .innerJoin(performances, eq(performances.id, tickets.performanceId))
+    .innerJoin(events, eq(events.id, performances.eventId))
+    .leftJoin(seats, eq(seats.id, tickets.seatId))
+    .leftJoin(venueSections, eq(venueSections.id, seats.sectionId))
     .where(and(eq(tickets.userId, memberId), ticketId ? eq(tickets.id, ticketId) : undefined))
     .orderBy(tickets.id);
 }

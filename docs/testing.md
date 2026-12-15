@@ -23,7 +23,7 @@
 
 最初に `pnpm browser:install` で headless Chromium を用意する。画面だけなら `pnpm test --project browser` で回せる。1280×800・日本語ロケール・UTC・アプリと共通の CSS（`src/web/app.css`）で描画し、テストの前にマウスポインタを画面外へ戻す。Vite の事前バンドルはプロセスごとの置き場に毎回作り、終了時に消す。
 
-画面の JSX には `pnpm lint` で Oxlint の `jsx-a11y` を掛ける。画像の代替テキスト、リンクの内容、クリックに対応するキー操作、ラベルと入力欄の関連付けを検査する。ルールは `.oxlintrc.json` に置く。
+画面の JSX には `pnpm lint` で Oxlint の `jsx-a11y` を掛ける。この版で提供される jsx-a11y のルールと不安定な入れ子の部品を検査する。ページのタイトル、実際のフォーカスと IME 操作はブラウザ層で確かめる。ルールは `.oxlintrc.json` に置く。
 
 ### 実 DB
 
@@ -55,7 +55,9 @@
 | --- | --- | --- |
 | 変異テスト | StrykerJS と Vitest | 重要な純関数を変更したとき。`pnpm test:mutation src/lib/collections.ts` のように対象を指定し、関連するテストで検出できた変異の数を見る |
 | 負荷試験 | k6（[design/load-test-plan.md](design/load-test-plan.md)） | 実装の段ごとに手元で取り合い（S3）と整合性の検査。待合室・確定の流れができた段で対応するシナリオを足す（#39）。ステージングに出せる状態になったら全シナリオ |
-| E2E | まだ無い（画面ができた段で決める。#37） | リリースの前と、画面・送信を触った回 |
+| E2E | `pnpm test:e2e`（固定版 Playwright・割当ポートの通常 Worker・実 PostgreSQL・模擬決済） | リリースの前と、画面・送信を触った回 |
+
+購入 E2E は [README の DB と入場口の手順](../README.md) に従い、worktree でサンプル公演と署名鍵を用意して `pnpm dev` を起動する。同じ worktree の別の端末で `pnpm test:e2e` を実行し、開発サーバーに出た6桁のコードを入力する。公演選択から待合室、指定席の仮押さえ、模擬決済、注文確定と入場用 QR の描画までを通す。実行ごとに新しいテスト用メールアドレスを使い、1席を購入する。QR の署名と端末での使用済み記録は入場口のテストが確かめる。
 
 手元の S3 は `pnpm load`、取り合いから発券までの少数版は workers と実 DB の層で回す。[負荷試験の実行と結果の読み方](load-testing.md)
 

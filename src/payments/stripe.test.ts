@@ -73,7 +73,7 @@ it("Checkout を JPY・カードに限定し、決済 ID を冪等キーにし�
   expect(params.get("client_reference_id")).toBe(paymentId);
   expect(params.get("allowed_payment_method_types[0]")).toBe("card");
   expect(params.get("line_items[0][price_data][currency]")).toBe("jpy");
-  expect(params.get("success_url")).toBe(settings.origin + "/api/orders/" + attempt.orderId);
+  expect(params.get("success_url")).toBe(settings.origin + "/orders/" + attempt.orderId);
   expect(acquire).toHaveBeenCalledTimes(1);
 });
 

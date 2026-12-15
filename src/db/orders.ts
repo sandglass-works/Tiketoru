@@ -36,7 +36,7 @@ export async function lockOrder(tx: Transaction, id: string) {
   return order;
 }
 
-export function activeAttempts(tx: Transaction, id: string) {
+export function activeAttempts(tx: Db, id: string) {
   return tx
     .select()
     .from(payments)
@@ -46,6 +46,12 @@ export function activeAttempts(tx: Transaction, id: string) {
         inArray(payments.status, ["created", "processing", "requires_action", "unknown", "succeeded"]),
       ),
     );
+}
+
+export async function canRetryPayment(db: Db, order: Order) {
+  return (
+    order.status === "pending_payment" && order.expiresAt > now() && (await activeAttempts(db, order.id)).length === 0
+  );
 }
 
 // 同じ作成 POST が途中で止まった場合に備え、確保した試行を受付行に一緒に保存する。
@@ -102,13 +108,7 @@ export async function preparePayment(
     } else {
       order = await lockOrder(tx, target.orderId);
       if (!order || order.userId !== userId) return deny("not_found");
-      if (
-        !target.retry ||
-        order.status !== "pending_payment" ||
-        order.expiresAt <= now() ||
-        (await activeAttempts(tx, order.id)).length > 0
-      )
-        return deny("order_conflict");
+      if (!target.retry || !(await canRetryPayment(tx, order))) return deny("order_conflict");
     }
     const paymentId = crypto.randomUUID();
     const [payment] = await tx

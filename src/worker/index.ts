@@ -32,6 +32,17 @@ const app = apiRouter()
   .route("/", queue)
   .route("/", orderApi)
   .route("/", ticketApi)
+  .get("/auth/challenge", (c) => {
+    // 空の action は公式テスト設定を選んだ環境のみ。
+    const local = c.env.TURNSTILE_ACTION === "" && c.env.QUEUE_TURNSTILE_ACTION === "";
+    if (!local && !c.env.TURNSTILE_SITE_KEY) throw new ApiError("unavailable");
+    return c.json({
+      local,
+      siteKey: c.env.TURNSTILE_SITE_KEY ?? "",
+      login: c.env.TURNSTILE_ACTION,
+      queue: c.env.QUEUE_TURNSTILE_ACTION ?? "queue",
+    });
+  })
   .get("/health", (c) => c.json({ ok: true }))
   .post("/auth/login-codes", jsonInput(requestCode), async (c) => {
     const { email, turnstileToken } = c.req.valid("json");

@@ -34,12 +34,21 @@ export function siteverify() {
     .spyOn(globalThis, "fetch")
     .mockImplementation(async () => Response.json({ success: true, hostname: "example.com" }));
 }
-export async function enter(visit: Awaited<ReturnType<typeof member>>, performance: string) {
+
+type Visitor = Awaited<ReturnType<typeof member>>;
+
+export async function enter(buyers: Visitor | Visitor[], performance: string) {
+  const visits = Array.isArray(buyers) ? buyers : [buyers];
   const path = "/performances/" + performance + "/queue";
-  expect((await visit(path, "POST", { turnstileToken: "dummy" })).status).toBe(201);
+  // 全員が並んでから境界を配る。1人ずつ入場すると、後の人は先の人の境界のキャッシュが切れるまで待つ。
+  for (const visit of visits) {
+    expect((await visit(path, "POST", { turnstileToken: "dummy" })).status).toBe(201);
+  }
   await runInDurableObject(exports.QueueCoordinator.getByName(performance), (instance) => instance.alarm());
-  await vi.waitFor(async () => expect(await (await visit(path)).json()).toMatchObject({ state: "admitted" }), {
-    timeout: 4500,
-    interval: 250,
-  });
+  for (const visit of visits) {
+    await vi.waitFor(async () => expect(await (await visit(path)).json()).toMatchObject({ state: "admitted" }), {
+      timeout: 4500,
+      interval: 250,
+    });
+  }
 }

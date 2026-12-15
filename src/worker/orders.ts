@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { beginCancel, ownedOrder, preparePayment } from "../db/orders.ts";
+import { canRetryPayment, beginCancel, ownedOrder, preparePayment } from "../db/orders.ts";
 import { markUncertain, observePayment, recordEvent } from "../db/payment-events.ts";
 import { PAYMENT_PROVIDERS } from "../domain/statuses.ts";
 import { isAllowed } from "../lib/collections.ts";
@@ -61,9 +61,13 @@ export const orderApi = new Hono<ApiEnv>()
     }),
   )
   .get("/orders/:orderId", requireMember("shop"), async (c) => {
-    const order = await database(c, (db) => ownedOrder(db, c.get("member").id, { id: orderId(c) }));
-    if (!order) throw new ApiError("not_found");
+    const { order, retryable } = await database(c, async (db) => {
+      const order = await ownedOrder(db, c.get("member").id, { id: orderId(c) });
+      if (!order) throw new ApiError("not_found");
+      return { order, retryable: await canRetryPayment(db, order) };
+    });
     return c.json({
+      canRetryPayment: retryable,
       orderId: order.id,
       status: order.status,
       totalYen: order.totalYen,

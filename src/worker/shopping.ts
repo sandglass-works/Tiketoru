@@ -110,7 +110,16 @@ export const shopping = new Hono<ApiEnv>()
       sections: await sectionSizes(db, performanceId),
       general: await generalTypes(db, performanceId),
     }));
-    return c.json(await shopper.sections(performanceId, groups.sections, groups.general));
+    const stock = await shopper.sections(performanceId, groups.sections, groups.general);
+    const counts = new Map(stock.sections.map((s) => [s.sectionId, s.available]));
+    return c.json({
+      general: stock.general,
+      sections: groups.sections.map(({ sectionId, name, sortOrder }) => {
+        const available = counts.get(sectionId);
+        if (available === undefined) throw new ApiError("unavailable");
+        return { sectionId, name, sortOrder, available };
+      }),
+    });
   })
   .get(`${base}/sections/:sectionId/seats`, requireMember("shop"), async (c) => {
     const performanceId = id(c.req.param("performanceId"));
@@ -123,9 +132,9 @@ export const shopping = new Hono<ApiEnv>()
       return new Response(cached.body, {
         headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" },
       });
-    const { blocks } = await database(c, (db) => seatBlocks(db, performanceId, { sectionId }));
+    const { blocks, seats } = await database(c, (db) => seatBlocks(db, performanceId, { sectionId }));
     if (!blocks.length) throw new ApiError("not_found");
-    const body = { availableSeats: await shopper.seats(blocks) };
+    const body = { availableSeats: await shopper.seats(blocks), seats };
     await cache.put(key, Response.json(body, { headers: { "Cache-Control": "public, max-age=1" } }));
     return c.json(body);
   })

@@ -13,7 +13,7 @@ function identity(c: Context<ApiEnv>, input: unknown) {
   return { member: c.get("member"), key, hash: fingerprint(new URL(c.req.url), input) };
 }
 
-type CreateContext<T> = Context<ApiEnv, string, { out: { json: T } }>;
+type CreateContext<T> = Context<ApiEnv, string, { in: { json: T }; out: { json: T } }>;
 
 function createHandlers<T>(
   permission: Permission,
