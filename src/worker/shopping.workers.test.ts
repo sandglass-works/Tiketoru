@@ -54,6 +54,10 @@ async function generalSample(db: Database) {
   return sample;
 }
 
+// 2人の入場をまとめた後も、指定席は手元の最大829msの8倍で約6.6秒。両席種とも入場確認
+// （1人最大4.5秒）を2人分待っても、DB と仮押さえの検証に3秒を残す。
+const HOLD_TEST_TIMEOUT_MS = 12_000;
+
 afterEach(() => vi.restoreAllMocks());
 it.skipIf(!inject("workerDatabaseUrl"))(
   "投入済みの指定席を入場後に仮押さえし、競合・再送・期限切れ・本人の解放を API で確かめる",
@@ -139,6 +143,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       for (let i = 0; i < 2; i++) expect((await second("/holds/" + next.holdId, "DELETE")).status).toBe(204);
     });
   },
+  HOLD_TEST_TIMEOUT_MS,
 );
 
 it.skipIf(!inject("workerDatabaseUrl"))(
@@ -176,6 +181,7 @@ it.skipIf(!inject("workerDatabaseUrl"))(
       expect(await last.json()).toMatchObject({ items: [{ ticketTypeId, priceYen: 3500 }], totalYen: 3500 });
     });
   },
+  HOLD_TEST_TIMEOUT_MS,
 );
 
 it.skipIf(!inject("workerDatabaseUrl"))(

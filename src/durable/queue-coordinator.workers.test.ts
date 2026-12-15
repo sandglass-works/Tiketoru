@@ -85,6 +85,7 @@ it("以前の回の割当を持つ人が一緒に来ても、その秒の発行�
   expect((await shard.admit("b", b.ticket, "key")).state).toBe("waiting");
 });
 
+// 在庫と販売状態を順に変え、各段階で別の DO から読む。手元の83msの8倍を超えた CI 実測2661msの約3倍を取る。
 it("残りが0なら売り切れ、席が戻れば再開し、運営による停止と終了は在庫に優先する", async () => {
   const { shard, coordinator, config, tick, type } = await room(1);
   await shard.join(config, "member", crypto.randomUUID());
@@ -102,4 +103,4 @@ it("残りが0なら売り切れ、席が戻れば再開し、運営による停
   expect((await shard.snapshot())?.state).toBe("waiting");
   await coordinator.setStatus("closed");
   expect((await shard.snapshot())?.state).toBe("closed");
-});
+}, 8_000);

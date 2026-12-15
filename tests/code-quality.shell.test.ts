@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CHILD_TIMEOUT_MS, childEnv } from "./lib/child-env.ts";
 import { REPO_ROOT, sourceTexts } from "./lib/sources.ts";
 
@@ -17,12 +17,12 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function run(command: string) {
+function run(command: string, timeout = CHILD_TIMEOUT_MS) {
   const result = spawnSync("sh", ["-c", command], {
     cwd: root,
     env: childEnv({ PATH: [join(REPO_ROOT, "node_modules/.bin"), process.env.PATH].join(delimiter) }),
     encoding: "utf8",
-    timeout: CHILD_TIMEOUT_MS,
+    timeout,
   });
   if (result.error) throw result.error;
   return { status: result.status, output: result.stdout + result.stderr };
@@ -46,21 +46,30 @@ it("重複の基準線に載る組は通し、同じ行数でも別の重複に�
   expect(added.output).toContain("second.tsx");
 });
 
-it("使う export を通し、入口の未使用 export・到達しないファイル・未使用の依存を報告する", () => {
-  copyFileSync(join(REPO_ROOT, "knip.jsonc"), join(root, "knip.jsonc"));
-  mkdirSync(join(root, "src/worker"), { recursive: true });
-  writeFileSync(join(root, "package.json"), "{}");
-  writeFileSync(join(root, "src/used.ts"), "export const value = 1;");
-  const entry = join(root, "src/worker/index.ts");
+// #56 では終了コード 0 と 1 を確かめる2回の起動に、手元で418ms、キューで6091ms（約15倍）かかった。
+// 1回ずつに分け、片方に時間が偏っても2回の合計を超える8秒まで子を待つ。親は準備と検証を含めて10秒。
+describe("Knip", { timeout: 10_000 }, () => {
   const code = 'import { value } from "../used.ts"; console.log(value);';
-  writeFileSync(entry, code);
-  const used = run(pkg.scripts.unused);
-  expect(used.status, used.output).toBe(0);
+  const knip = () => run(pkg.scripts.unused, 8_000);
+  beforeEach(() => {
+    copyFileSync(join(REPO_ROOT, "knip.jsonc"), join(root, "knip.jsonc"));
+    mkdirSync(join(root, "src/worker"), { recursive: true });
+    writeFileSync(join(root, "src/used.ts"), "export const value = 1;");
+  });
 
-  writeFileSync(entry, code + "export const unusedValue = 1;");
-  writeFileSync(join(root, "src/orphan.ts"), "export const orphan = 1;");
-  writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { "unused-package": "1.0.0" } }));
-  const unused = run(pkg.scripts.unused);
-  expect(unused.status, unused.output).toBe(1);
-  for (const name of ["unusedValue", "src/orphan.ts", "unused-package"]) expect(unused.output).toContain(name);
+  it("使う export を通す", () => {
+    writeFileSync(join(root, "package.json"), "{}");
+    writeFileSync(join(root, "src/worker/index.ts"), code);
+    const used = knip();
+    expect(used.status, used.output).toBe(0);
+  });
+
+  it("入口の未使用 export・到達しないファイル・未使用の依存を報告する", () => {
+    writeFileSync(join(root, "src/worker/index.ts"), code + "export const unusedValue = 1;");
+    writeFileSync(join(root, "src/orphan.ts"), "export const orphan = 1;");
+    writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { "unused-package": "1.0.0" } }));
+    const unused = knip();
+    expect(unused.status, unused.output).toBe(1);
+    for (const name of ["unusedValue", "src/orphan.ts", "unused-package"]) expect(unused.output).toContain(name);
+  });
 });

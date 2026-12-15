@@ -70,8 +70,9 @@ describe("eslint のルールとして", () => {
 });
 
 describe("eslint.config.ts の範囲", () => {
+  const eslint = repoEslint();
   const hasRule = async (rel: string) =>
-    "tiketoru/max-lines" in (((await repoEslint().calculateConfigForFile(rel)) as { rules?: object }).rules ?? {});
+    "tiketoru/max-lines" in (((await eslint.calculateConfigForFile(rel)) as { rules?: object }).rules ?? {});
 
   it("アプリ・スクリプト・フックに掛かり、テストには掛からない", async () => {
     expect(await hasRule("src/worker/index.ts")).toBe(true);

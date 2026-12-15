@@ -48,6 +48,10 @@ export function childEnv(overrides: Record<string, string> = {}): NodeJS.Process
  *
  * `execFileSync` / `spawnSync` はワーカーのイベントループごと止めるので、vitest の `testTimeout` は
  * 同期呼び出しが返るまで効かない。詰まった子を vitest より先に落としてコマンド名を出すため、
- * `testTimeout`（既定 5 秒）より長い値は使わない。いちばん遅い子（ゲートのスクリプト）の数倍にしてある。
+ * 子の制限は親の `testTimeout`（既定 5 秒）より短くする。
  */
 export const CHILD_TIMEOUT_MS = 4_000;
+
+// #56: wt:new は git を複数回起動する。キューで最大2053ms、手元の最大687msの8倍は約5.5秒。
+// 親が30秒待つ worktree のテストで、この子だけ8秒まで待つ。
+export const WT_NEW_TIMEOUT_MS = 8_000;

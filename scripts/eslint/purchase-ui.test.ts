@@ -3,6 +3,8 @@ import { expect, it } from "vitest";
 import { REPO_ROOT } from "../../tests/lib/sources.ts";
 import { untypedEslint } from "./testing.ts";
 
+const eslint = untypedEslint();
+
 it.each([
   ["<form />", "scan/raw-form"],
   ['<button type="submit" />', "scan/raw-submit"],
@@ -15,7 +17,7 @@ it.each([
   ["window.confirm('確認')", "no-restricted-properties"],
   ["alert('確認')", "no-restricted-globals"],
 ])("購入画面の素の書き方 %s を部品に寄せる", async (snippet, rule) => {
-  const [report] = await untypedEslint().lintText("export const example = " + snippet, {
+  const [report] = await eslint.lintText("export const example = " + snippet, {
     filePath: join(REPO_ROOT, "src/web/pages/sample.tsx"),
   });
   expect(report?.messages.map((message) => message.ruleId)).toContain(rule);
