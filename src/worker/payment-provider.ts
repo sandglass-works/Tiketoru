@@ -5,7 +5,7 @@ import type { MockPayment } from "../durable/mock-payment.ts";
 import type { ProviderGate } from "../durable/provider-gate.ts";
 import { mockTransport } from "../payments/mock-transport.ts";
 import { guardedProvider, PaymentUnavailable, type PaymentService } from "../payments/provider.ts";
-import { stripeReturnOrigin, type PaymentBindings } from "../payments/settings.ts";
+import type { PaymentBindings } from "../payments/settings.ts";
 
 export interface PaymentExports {
   ProviderGate: Pick<DurableObjectNamespace<ProviderGate>, "getByName">;
@@ -22,7 +22,7 @@ export function paymentProvider(
   if (name === "stripe") {
     const key = env.STRIPE_SECRET_KEY,
       secret = env.STRIPE_WEBHOOK_SECRET;
-    const origin = stripeReturnOrigin(env.STRIPE_RETURN_ORIGIN);
+    const origin = URL.parse(env.STRIPE_RETURN_ORIGIN ?? "");
     const live = env.STRIPE_MODE === "live";
     if (
       (!live && env.STRIPE_MODE !== "sandbox") ||
@@ -30,10 +30,15 @@ export function paymentProvider(
       !(live ? /^(sk|rk)_live_/ : /^(sk|rk)_test_/).test(key) ||
       !secret ||
       !env.HYPERDRIVE ||
-      !origin
+      origin?.protocol !== "https:" ||
+      origin.username ||
+      origin.password
     )
       throw new PaymentUnavailable();
-    const operations = stripeOperations({ key, secret, origin, live }, stripeRecords(env.HYPERDRIVE.connectionString));
+    const operations = stripeOperations(
+      { key, secret, origin: origin.origin, live },
+      stripeRecords(env.HYPERDRIVE.connectionString),
+    );
     return {
       name,
       signatureHeader: "Stripe-Signature",

@@ -9,7 +9,6 @@ import type { PaymentMessage } from "./src/domain/settlement.ts";
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { randomBytes } from "node:crypto";
 import { readDevPort } from "./scripts/worktree/layout.ts";
-import { stripeReturnOrigin } from "./src/payments/settings.ts";
 import { LOCAL_DATABASE } from "./scripts/db/settings.ts";
 import * as entrypoint from "./src/worker/entry.ts" with { type: "cf-worker" };
 import * as mockEntry from "./src/worker/mock-entry.ts" with { type: "cf-worker" };
@@ -71,6 +70,14 @@ function requiredSetting(name: string): string {
   return value;
 }
 
+// Vite は設定の依存先を配信禁止にするため、Worker が読む決済モジュールをここで読み込まない。
+function stripeReturnOrigin(required: boolean): string {
+  const url = URL.parse(process.env["STRIPE_RETURN_ORIGIN"] ?? "");
+  if (url?.protocol === "https:" && !url.username && !url.password) return url.origin;
+  if (required) throw new Error("環境変数 STRIPE_RETURN_ORIGIN に認証情報を含まない HTTPS のオリジンが必要です");
+  return "";
+}
+
 /** @public cf が環境ごとの設定を読む。 */
 export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
@@ -85,10 +92,6 @@ export default defineConfig(({ mode }) => {
     stripeMode === "live" || (stripeMode === "sandbox" && process.env["PAYMENT_PROVIDER"] === "stripe")
       ? "stripe"
       : "mock";
-  const returnOrigin = stripeReturnOrigin(process.env["STRIPE_RETURN_ORIGIN"]);
-  if (provider === "stripe" && !returnOrigin) {
-    throw new Error("環境変数 STRIPE_RETURN_ORIGIN に認証情報を含まない HTTPS のオリジンが必要です");
-  }
   const paymentName = workerName + "-payment-events";
   const outboxName = workerName + "-outbox";
   const sharedExports = {
@@ -143,7 +146,7 @@ export default defineConfig(({ mode }) => {
               STRIPE_LIMITS: bindings.text(process.env["STRIPE_LIMITS"] ?? "{}"),
               STRIPE_SECRET_KEY: bindings.secret(),
               STRIPE_WEBHOOK_SECRET: bindings.secret(),
-              STRIPE_RETURN_ORIGIN: bindings.text(returnOrigin ?? ""),
+              STRIPE_RETURN_ORIGIN: bindings.text(stripeReturnOrigin(provider === "stripe")),
             }
           : {}),
         PAYMENT_LIMITS: bindings.text(process.env["PAYMENT_LIMITS"] ?? "{}"),
