@@ -9,12 +9,15 @@ import type { PaymentMessage } from "./src/domain/settlement.ts";
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { randomBytes } from "node:crypto";
 import { readDevPort } from "./scripts/worktree/layout.ts";
+import { localTarget, settlementQueues } from "./scripts/ops/target.ts";
+import * as opsEntry from "./src/worker/ops-entry.ts" with { type: "cf-worker" };
 import { LOCAL_DATABASE } from "./scripts/db/settings.ts";
 import * as entrypoint from "./src/worker/entry.ts" with { type: "cf-worker" };
 import * as mockEntry from "./src/worker/mock-entry.ts" with { type: "cf-worker" };
 import * as loadEntry from "./src/worker/load-entry.ts" with { type: "cf-worker" };
 
 interface Environment {
+  readonly ops?: boolean;
   readonly loadTest?: boolean;
   readonly mockPayment: boolean;
   readonly traceRate: number;
@@ -28,6 +31,7 @@ interface Environment {
 /** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
 const ENVIRONMENTS = {
   development: {
+    ops: true,
     loadTest: true,
     traceRate: 1,
     workerName: "tiketoru-dev",
@@ -82,18 +86,20 @@ function stripeReturnOrigin(required: boolean): string {
 export default defineConfig(({ mode }) => {
   const environment = ENVIRONMENTS[environmentOf(mode)];
   const loadTest = "loadTest" in environment && process.env["TIKETORU_LOAD_TEST"] === "1";
+  const drill = "ops" in environment && environment.ops && process.env["TIKETORU_OPS"] === "1";
+  if (drill && loadTest) throw new Error("運用演習と負荷試験は同時に実行できません");
+  const ops = drill ? localTarget() : undefined;
   const loadScenario = loadTest ? (process.env["TIKETORU_LOAD_SCENARIO"] ?? "s3") : undefined;
   const workerName = loadTest
     ? environment.workerName + "-load-" + (readDevPort(process.cwd()) ?? "local")
-    : environment.workerName;
+    : (ops?.target.worker ?? environment.workerName);
   const local = "localDatabase" in environment;
   const stripeMode = "stripeMode" in environment ? environment.stripeMode : undefined;
   const provider =
     stripeMode === "live" || (stripeMode === "sandbox" && process.env["PAYMENT_PROVIDER"] === "stripe")
       ? "stripe"
       : "mock";
-  const paymentName = workerName + "-payment-events";
-  const outboxName = workerName + "-outbox";
+  const { payments: paymentName, outbox: outboxName } = settlementQueues(workerName);
   const sharedExports = {
     ProviderGate: exports.durableObject({ storage: "sqlite" }),
     QueueShard: exports.durableObject({ storage: "sqlite" }),
@@ -108,7 +114,7 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: "2026-12-08",
       ...(environment.mockPayment
         ? {
-            entrypoint: loadTest ? loadEntry : mockEntry,
+            entrypoint: loadTest ? loadEntry : ops ? opsEntry : mockEntry,
             exports: { ...sharedExports, MockPayment: exports.durableObject({ storage: "sqlite" }) },
           }
         : { entrypoint, exports: sharedExports }),
@@ -121,11 +127,17 @@ export default defineConfig(({ mode }) => {
       triggers: [
         triggers.scheduled({ schedule: "* * * * *" }),
         ...[paymentName, outboxName].flatMap((name) => [
-          triggers.queue({ name, deadLetterQueue: name + "-dlq", maxRetries: 10, maxBatchTimeout: 1 }),
-          ...(loadTest ? [triggers.queue({ name: name + "-dlq", maxBatchTimeout: 1 })] : []),
+          triggers.queue({
+            name,
+            deadLetterQueue: name + "-dlq",
+            ...(ops ? { maxBatchSize: 1, maxRetries: 1 } : { maxRetries: 10 }),
+            maxBatchTimeout: 1,
+          }),
+          ...(loadTest || ops ? [triggers.queue({ name: name + "-dlq", maxBatchTimeout: 1 })] : []),
         ]),
       ],
       env: {
+        ...(ops ? { OPS_TARGET: bindings.json(ops.target), OPS_DLQ: bindings.kv() } : {}),
         BUSINESS_METRICS: bindings.analyticsEngineDataset({
           name: workerName.replaceAll("-", "_") + "_business",
         }),
@@ -182,7 +194,9 @@ export default defineConfig(({ mode }) => {
                 id: "local",
                 // 手元専用の trust 認証。接続文字列のパスワード欄は開発ランタイムが必須とする。
                 dev: {
-                  connectionString: `postgresql://tiketoru_app:unused@127.0.0.1:5432/${environment.localDatabase}`,
+                  connectionString:
+                    ops?.connectionString ??
+                    `postgresql://tiketoru_app:unused@127.0.0.1:5432/${environment.localDatabase}`,
                 },
               }
             : { id: requiredSetting("HYPERDRIVE_ID") },

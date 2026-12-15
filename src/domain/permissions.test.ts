@@ -4,7 +4,15 @@ import { can, permissions } from "./permissions.ts";
 it("会員・運営スタッフ・入場口の端末の操作を分離する", () => {
   const expected = {
     member: ["readSelf", "endSession", "shop"],
-    staff: ["registerPerformance", "pauseSales", "resumeSales", "refundOrder"],
+    staff: [
+      "registerPerformance",
+      "pauseSales",
+      "resumeSales",
+      "refundOrder",
+      "readInventory",
+      "restoreInventory",
+      "runOperations",
+    ],
     gate: ["recordEntry"],
   } as const;
   const all = Object.values(expected).flat();

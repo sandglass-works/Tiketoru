@@ -9,7 +9,7 @@ import { tickets } from "../db/schema/sales.ts";
 import { inventoryName } from "../domain/inventory.ts";
 import { now } from "../lib/time.ts";
 import { compareSeatInventory } from "./compare-inventory.ts";
-import { restoreSeatInventory } from "./restore-inventory.ts";
+import { restoreSeatInventory } from "../durable/restore-inventory.ts";
 
 it.skipIf(!inject("workerDatabaseUrl"))("販売停止後の復元で有効・使用済みだけを売れた席にする", async () => {
   if (!env.HYPERDRIVE) throw new Error("実 DB の束縛が必要です");

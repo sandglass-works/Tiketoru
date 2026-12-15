@@ -5,6 +5,17 @@ import { sourceTexts, stripComments } from "./lib/sources.ts";
 // cf が入口を参照として読むところだけ代える。mode ごとの設定関数と束縛の生成は本物を呼ぶ。
 vi.mock("../src/worker/entry.ts", () => ({ default: "production" }));
 vi.mock("../src/worker/load-entry.ts", () => ({ default: "load" }));
+vi.mock("../src/worker/ops-entry.ts", () => ({ default: "ops" }));
+vi.mock("../scripts/ops/target.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../scripts/ops/target.ts")>();
+  return {
+    ...actual,
+    localTarget: () => ({
+      target: actual.opsTarget(5200, "127.0.0.1:5433"),
+      connectionString: "postgresql://localhost:5433/tiketoru",
+    }),
+  };
+});
 vi.mock("../src/worker/mock-entry.ts", () => ({ default: "mock" }));
 
 const path = "../cloudflare.config.ts";
@@ -147,6 +158,31 @@ it("決済・業務指標は環境を分け、本番では模擬決済を外し�
         .sort(),
     ).toEqual(mode === "production" ? [] : ["MOCK_PAYMENT_OPTIONS", "MOCK_WEBHOOK_SECRET"]);
   }
+});
+
+it("演習の入口・退避先・短い再試行は明示した開発環境だけに束縛する", () => {
+  setRemoteSettings();
+  vi.stubEnv("TIKETORU_OPS", "1");
+  const { worker } = configure({ mode: "development" });
+  expect(worker.entrypoint.default).toBe("ops");
+  expect(worker.env).toHaveProperty("OPS_DLQ");
+  expect(worker.env["OPS_TARGET"]).toMatchObject({ value: { mode: "development", worker: worker.name, dbPort: 5433 } });
+  for (const kind of ["payment-events", "outbox"]) {
+    const name = worker.name + "-" + kind;
+    expect(worker.triggers).toContainEqual(
+      expect.objectContaining({ name, maxBatchSize: 1, maxRetries: 1, deadLetterQueue: name + "-dlq" }),
+    );
+    expect(worker.triggers).toContainEqual(expect.objectContaining({ name: name + "-dlq" }));
+  }
+  for (const mode of ["staging", "production", "test"]) {
+    const remote = configure({ mode }).worker;
+    expect(remote.entrypoint.default).not.toBe("ops");
+    expect(remote.env).not.toHaveProperty("OPS_DLQ");
+    expect(remote.env).not.toHaveProperty("OPS_TARGET");
+    expect(remote.triggers.some((t) => t.name?.endsWith("-dlq"))).toBe(false);
+  }
+  vi.stubEnv("TIKETORU_LOAD_TEST", "1");
+  expect(() => configure({ mode: "development" })).toThrow("同時");
 });
 
 function referencesMockHost({ rel, text }: { rel: string; text: string }): boolean {

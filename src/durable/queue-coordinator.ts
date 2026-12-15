@@ -14,6 +14,9 @@ import {
   type Snapshot,
 } from "../domain/queue.ts";
 import { now } from "../lib/time.ts";
+import { canRestore } from "../domain/recovery.ts";
+import { recoveryChecks } from "./recovery.ts";
+import { restoreSeatInventory } from "./restore-inventory.ts";
 import { remaining } from "./shopping-inventory.ts";
 
 type Round = {
@@ -67,6 +70,33 @@ export class QueueCoordinator extends DurableObject<Env> {
       await this.tick();
       // 全区画に届く前の失敗は、同じ版で再実行する。
       if (revision !== undefined) this.ctx.storage.kv.put("saleRevision", revision);
+    });
+  }
+
+  saleState() {
+    return {
+      status: this.ctx.storage.kv.get<QueueSettings>("settings")?.status ?? null,
+      revision: this.ctx.storage.kv.get<number>("saleRevision") ?? 0,
+    };
+  }
+
+  /** 停止・再開と同じ列で処理し、再開が先に届いたら写し直さない。 */
+  restoreSeats(revision: number, requestId: string) {
+    return this.serialize(async () => {
+      const marker = "restored:" + requestId;
+      if (this.ctx.storage.kv.get(marker)) return true;
+      const state = this.saleState();
+      if (state.revision !== revision || !state.status) return false;
+      const connection = this.env.HYPERDRIVE?.connectionString;
+      if (!connection) throw new Error("復元対象の DB が必要です");
+      const performance = this.settings().performance;
+      return withDatabase(connection, async (db) => {
+        const checks = await recoveryChecks(db, performance, state);
+        if (!checks || !canRestore(checks)) return false;
+        await restoreSeatInventory(db, performance);
+        this.ctx.storage.kv.put(marker, true);
+        return true;
+      });
     });
   }
 

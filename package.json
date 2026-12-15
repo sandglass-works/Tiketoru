@@ -16,6 +16,7 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev",
+    "ops": "node scripts/ops/cli.ts",
     "load": "node scripts/load/cli.ts",
     "dev:stop": "node scripts/worktree/cli.ts dev-stop",
     "build": "cf build --mode production",

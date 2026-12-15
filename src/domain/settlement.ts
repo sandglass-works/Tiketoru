@@ -29,6 +29,11 @@ export const notificationTopics = ["tickets-issued", "confirmation-email"] as co
 
 export const scanKinds = ["orders", "outbox", "seats"] as const;
 export type ScanKind = (typeof scanKinds)[number];
+export const letter = z.strictObject({
+  queue: z.enum(["payments", "outbox"]),
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+});
+export const outboxMessage = z.strictObject({ outboxId: z.uuid() });
 export const paymentMessage = z.union([
   z.strictObject({ eventId: z.uuid() }),
   z.strictObject({ paymentId: z.uuid() }),

@@ -144,6 +144,8 @@ Stripe Checkout からは注文画面 `/orders/{orderId}` に戻る。画面は 
 | --- | --- | --- |
 | `POST /api/staff/events` | `registerPerformance` | `{ name }` → 201 `{ eventId }` |
 | `POST /api/staff/events/{eventId}/performances` | `registerPerformance` | 下の日程と席種を一括登録 → 201 `{ performanceId, ticketTypeIds }`（席種 ID は入力順） |
+| `GET /api/staff/performances/{performanceId}/inventory` | `readInventory` | 200 で[在庫と処理中の件数](../ops.md#在庫を突き合わせる)を返す。日程がない場合や下書きは404 |
+| `POST /api/staff/performances/{performanceId}/restore` | `restoreInventory` | `{ revision }`（点検時の販売操作の版）→ 指定席の全区画を写し直して204 |
 | `POST /api/staff/performances/{performanceId}/pause` | `pauseSales` | `{ reason }` → 204。理由は `incident`（障害）または `performance_canceled`（公演中止） |
 | `POST /api/staff/performances/{performanceId}/resume` | `resumeSales` | `{}` → 204 |
 | `POST /api/staff/orders/{orderId}/refund` | `refundOrder` | `{ reason }` → 202 `{ refundId }`。理由は `performance_canceled`、`purchase_canceled`（購入取り消し）、`payment_error`（決済の問題）のいずれか |
@@ -152,7 +154,9 @@ Stripe Checkout からは注文画面 `/orders/{orderId}` に戻る。画面は 
 
 販売期間中の停止・再開は、全区画に反映してから204を返す。停止中も待合室に並べる。新しい入場と未消費の入場トークンでの購入開始を止め、すでに購入中の会員は決済・発券まで進める。状態に合わない操作や未反映の逆操作は409。反映の途中で503を受けたら同じキーで再送する。
 
-返金は発券に使った決済の全額を対象にする。受付時に注文が `confirmed` なら `refund_pending` にし、別キーの二重依頼は409。返金完了後は `refunded`、チケットは `void` となり、販売数・購入枚数を戻す。在庫の区画にも同じ仮押さえ ID で解放を配信する。受付済みの入場記録は保持する。運営の各操作は受付と同じトランザクションで `audit_logs` にスタッフ ID・操作・対象 ID・理由を追記する。
+指定席の復元は停止・再開と同じ待合室で直列に実行する。停止が反映されていない、版が違う、または購入や確定に関わる処理が残る場合は409。受付時の `restore_requested` は依頼を記録する。中断したら停止を保ったまま同じ入力・キーでやり直し、成功後も在庫を再確認する。再開の前には[運用の手順書](../ops.md#販売を再開する)に従い自由席も確認する。
+
+返金は発券に使った決済の全額を対象にする。受付時に注文が `confirmed` なら `refund_pending` にし、別キーの二重依頼は409。返金完了後は `refunded`、チケットは `void` となり、販売数・購入枚数を戻す。在庫の区画にも同じ仮押さえ ID で解放を配信する。受付済みの入場記録は保持する。運営の各変更操作は受付と同じトランザクションで `audit_logs` にスタッフ ID・操作・対象 ID・理由を追記する。
 
 #### 運営スタッフの認証
 
