@@ -4,8 +4,7 @@
 #
 # ## レーン（並列）
 #
-#   A: typecheck → lint → build   … typecheck が生成する型（.cloudflare/types）を lint と build が読む。並べると生成物の
-#                                    取り合いで、同じコミットでも順番次第で落ちるので直列にする
+#   A: typecheck → lint → build → deploy:check … 型の生成後に読み、ビルドが成功したらその生成物で dry-run する
 #   B: browser:install → test     … node・workers・実ブラウザの層。VITEST_DB=1 なら実 DB も回す
 #   C: format:check → duplicates → unused  … ソースを読む軽い検査
 #   D: browser:install → test:shell … B と同じ Chromium を使い、B の test と並行して走る
@@ -77,7 +76,11 @@ lanes=""
   rc=0
   step typecheck pnpm run typecheck || rc=1
   step lint pnpm run lint || rc=1
-  step build pnpm run build || rc=1
+  # ゲートのビルドにだけ検査用の値を渡す。ビルドが失敗したら以前の生成物で dry-run しない。
+  HYPERDRIVE_ID=00000000000000000000000000000000 MEMBER_LIMIT_NAMESPACE=1 TURNSTILE_HOSTNAME=example.invalid \
+    STRIPE_RETURN_ORIGIN=https://example.invalid \
+    step build pnpm run build || exit 1
+  step deploy:check pnpm run deploy:check || rc=1
   exit $rc
 ) </dev/null &
 lanes="$lanes $!"

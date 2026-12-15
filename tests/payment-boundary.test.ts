@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { sourceTexts, stripComments } from "./lib/sources.ts";
 
 // cf が入口を参照として読むところだけ代える。mode ごとの設定関数と束縛の生成は本物を呼ぶ。
@@ -7,20 +7,90 @@ vi.mock("../src/worker/entry.ts", () => ({ default: "production" }));
 vi.mock("../src/worker/load-entry.ts", () => ({ default: "load" }));
 vi.mock("../src/worker/mock-entry.ts", () => ({ default: "mock" }));
 
-it("決済・業務指標は環境を分け、本番では模擬決済を外しトレースを間引く", async () => {
-  const path = "../cloudflare.config.ts";
-  const { default: configure } = (await import(path)) as {
-    default: (context: { mode: string }) => {
-      worker: {
-        name: string;
-        triggers: { name: string; deadLetterQueue?: string; maxRetries?: number }[];
-        entrypoint: { default: string };
-        exports: Record<string, unknown>;
-        env: Record<string, unknown>;
-      };
+const path = "../cloudflare.config.ts";
+const { default: configure } = (await import(path)) as {
+  default: (context: { mode: string }) => {
+    worker: {
+      name: string;
+      triggers: { name: string; deadLetterQueue?: string; maxRetries?: number }[];
+      entrypoint: { default: string };
+      exports: Record<string, unknown>;
+      env: Record<string, unknown>;
     };
   };
+};
+
+const remoteSettings = {
+  HYPERDRIVE_ID: "00000000000000000000000000000000",
+  MEMBER_LIMIT_NAMESPACE: "42",
+  TURNSTILE_HOSTNAME: "example.invalid",
+};
+
+const stripeOrigin = "https://example.invalid";
+
+function setRemoteSettings() {
+  vi.stubEnv("STRIPE_RETURN_ORIGIN", stripeOrigin);
+  for (const [name, value] of Object.entries(remoteSettings)) vi.stubEnv(name, value);
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each(["staging", "production"])("%s では必須の設定を束縛に渡し、欠けた項目の名前を報告する", (mode) => {
+  setRemoteSettings();
+  const { env } = configure({ mode }).worker;
+  expect(env["HYPERDRIVE"]).toMatchObject({ id: remoteSettings.HYPERDRIVE_ID });
+  expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: remoteSettings.MEMBER_LIMIT_NAMESPACE });
+  expect(env["TURNSTILE_HOSTNAME"]).toMatchObject({ value: remoteSettings.TURNSTILE_HOSTNAME });
+  for (const [name, valid] of Object.entries(remoteSettings)) {
+    for (const missing of [undefined, "", "   "]) {
+      vi.stubEnv(name, missing);
+      expect(() => configure({ mode })).toThrow(name);
+    }
+    vi.stubEnv(name, valid);
+  }
+});
+
+it.each([
+  ["production", "mock", "live"],
+  ["staging", "stripe", "sandbox"],
+])("%s の Stripe は鍵の値なしで設定でき、HTTPS の戻り先を必須にする", (mode, provider, stripeMode) => {
+  setRemoteSettings();
+  vi.stubEnv("PAYMENT_PROVIDER", provider);
+  vi.stubEnv("STRIPE_SECRET_KEY", undefined);
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", undefined);
+  expect(configure({ mode }).worker.env).toMatchObject({
+    PAYMENT_PROVIDER: { value: "stripe" },
+    STRIPE_MODE: { value: stripeMode },
+    STRIPE_RETURN_ORIGIN: { value: stripeOrigin },
+  });
+  for (const invalid of [undefined, "", "   ", "not-a-url", "http://example.invalid", "https://test@example.com"]) {
+    vi.stubEnv("STRIPE_RETURN_ORIGIN", invalid);
+    expect(() => configure({ mode })).toThrow("STRIPE_RETURN_ORIGIN");
+  }
+});
+
+it("staging の模擬決済は Stripe の戻り先を省略でき、既存注文用に渡した値は保持する", () => {
+  setRemoteSettings();
+  vi.stubEnv("PAYMENT_PROVIDER", undefined);
+  expect(configure({ mode: "staging" }).worker.env).toMatchObject({
+    PAYMENT_PROVIDER: { value: "mock" },
+    STRIPE_RETURN_ORIGIN: { value: stripeOrigin },
+  });
+  vi.stubEnv("STRIPE_RETURN_ORIGIN", undefined);
+  expect(configure({ mode: "staging" }).worker.env["PAYMENT_PROVIDER"]).toMatchObject({ value: "mock" });
+});
+
+it.each(["development", "test"])("%s はクラウド用の設定がなくても手元の値で動く", (mode) => {
+  for (const name of [...Object.keys(remoteSettings), "STRIPE_RETURN_ORIGIN"]) vi.stubEnv(name, undefined);
+  const { env } = configure({ mode }).worker;
+  expect(env["HYPERDRIVE"]).toMatchObject({ id: "local" });
+  expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: "1" });
+  expect(env["TURNSTILE_HOSTNAME"]).toMatchObject({ value: "example.com" });
+});
+
+it("決済・業務指標は環境を分け、本番では模擬決済を外しトレースを間引く", () => {
   for (const mode of ["development", "test", "staging", "production"]) {
+    setRemoteSettings();
     const { worker } = configure({ mode });
     expect(worker).toMatchObject({
       observability: {
