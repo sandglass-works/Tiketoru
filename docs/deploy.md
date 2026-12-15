@@ -6,7 +6,7 @@
 
 CI と pre-push はどちらも `pnpm gate` を呼ぶ。`scripts/gate.sh` のレーン A が、次の順で同じ作業場所の生成物を検査する。
 
-1. `pnpm build`（`cf build --mode production`）で Worker と画面をビルドする。この工程にだけ、Hyperdrive の ID に全桁ゼロのダミー、レート制限に検査用の名前空間、Turnstile のホスト名に `example.invalid`、公開サイトキーに `public-example`、Stripe の戻り先に `https://example.invalid` を渡す。通常のビルドでは対象環境の値を渡す。
+1. `pnpm build`（`cf build --mode production`）で Worker と画面をビルドする。この工程にだけ、Hyperdrive の ID に全桁ゼロのダミー、レート制限に検査用の名前空間、Turnstile のホスト名に `example.invalid`、公開サイトキーに `public-example`、メールの送信元に `test@example.com`、Stripe の戻り先に `https://example.invalid` を渡す。通常のビルドでは対象環境の値を渡す。
 2. ビルドが成功したら `pnpm deploy:check`（`cf deploy --prebuilt --dry-run`）で直前の生成物を読む。固定版の CLI で、ログイン・API トークンなしで Worker の束縛と静的ファイルを検査できる。ビルド失敗時には以前の生成物を使わない。
 
 dry-run が検査するのはローカルの生成物まで。実環境の資源の存在、DB への接続、secret の内容は各環境の担当者が確認する。ゲートの生成物にはダミー値が入るので、実環境用には対象の値でビルドし直す。
@@ -27,6 +27,14 @@ dry-run が検査するのはローカルの生成物まで。実環境の資源
 `HYPERDRIVE_ID`、`MEMBER_LIMIT_NAMESPACE`、`TURNSTILE_HOSTNAME`、`TURNSTILE_SITE_KEY` はビルド時の必須設定。staging・production では未設定・空文字・空白だけの値で設定の評価が失敗し、エラーに変数名が出る。development・test は手元用の束縛で動く。
 
 本番の新規注文は常に Stripe を使う。staging で Stripe Sandbox を使うときは `PAYMENT_PROVIDER=stripe` を指定する。どちらも Checkout の戻り先 `STRIPE_RETURN_ORIGIN` が必須で、認証情報を含まない HTTPS の URL からオリジンを取り出せないとビルドが止まる。staging で新規注文を模擬決済に戻しても、既存の Stripe 注文の照合・返金には戻り先と鍵を引き続き渡す。`STRIPE_LIMITS` は省略時に[既定の流量枠](design/architecture.md#stripe-checkout)を使う。
+
+## メールの送信と到達確認
+
+1. 本番アカウントで [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) に送信ドメインを登録し、DNS の検証が完了したことを確認する。会員へのトランザクションメールの送信に使えることと送信枠を照合する。
+2. production ビルドの環境変数 `MAIL_FROM` に検証済みドメインの送信元アドレスを1つ指定する。未指定や形式不正ではビルドが失敗する。`EMAIL` の[送信元の制限](https://developers.cloudflare.com/email-service/configuration/send-bindings/)と送信時の From に同じ値が入る。メール専用の API 鍵は不要。staging では送信せず、手元とテストではログで受け取る。
+3. 本番への更新後、許可された受信先でコードを1回要求する。受信箱で送信元とコードの到達を確認し、10分以内に入力する。ログインでき、同じ受信箱にコードを含まない成功通知が届くことまで確かめる。送信 API の受付と受信箱への到達は別々に確認する。記録に残すのは時刻と結果だけにし、宛先・コード・Cookie・メール本文は載せない。
+
+コード配信の503では60秒以上待って再送する。成功通知に失敗した場合はログの `login_notice_failed` を確認する。通知だけの自動再送は行わない。購入確認メールは同じ送信元を使い、配信に失敗すると outbox の未送信行から再試行する。配信受付後に DB の確定が失敗すると、同じ購入のメールが重複する場合がある。
 
 ## Worker に渡す secret
 

@@ -8,6 +8,7 @@ import type { PaymentMessage } from "./src/domain/settlement.ts";
  */
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 import { readDevPort } from "./scripts/worktree/layout.ts";
 import { localTarget, settlementQueues } from "./scripts/ops/target.ts";
 import * as opsEntry from "./src/worker/ops-entry.ts" with { type: "cf-worker" };
@@ -25,7 +26,7 @@ interface Environment {
   /** Cloudflare 上の Worker の名前。 */
   readonly workerName: string;
   readonly localDatabase?: string;
-  readonly mail: "log" | "disabled" | "unavailable";
+  readonly mail: "log" | "disabled" | "send";
 }
 
 /** 環境の一覧。知らない mode は落とす（黙って本番の顔をしない）。 */
@@ -47,7 +48,7 @@ const ENVIRONMENTS = {
     mockPayment: true,
   },
   staging: { traceRate: 1, workerName: "tiketoru-staging", mail: "disabled", mockPayment: true, stripeMode: "sandbox" },
-  production: { traceRate: 0.01, workerName: "tiketoru", mail: "unavailable", mockPayment: false, stripeMode: "live" },
+  production: { traceRate: 0.01, workerName: "tiketoru", mail: "send", mockPayment: false, stripeMode: "live" },
 } as const satisfies Record<string, Environment>;
 
 type EnvironmentName = keyof typeof ENVIRONMENTS;
@@ -94,6 +95,8 @@ export default defineConfig(({ mode }) => {
     ? environment.workerName + "-load-" + (readDevPort(process.cwd()) ?? "local")
     : (ops?.target.worker ?? environment.workerName);
   const local = "localDatabase" in environment;
+  const sender = environment.mail === "send" ? requiredSetting("MAIL_FROM") : undefined;
+  if (sender && !z.email().safeParse(sender).success) throw new Error("MAIL_FROM に送信元のアドレスが1つ必要です");
   const stripeMode = "stripeMode" in environment ? environment.stripeMode : undefined;
   const provider =
     stripeMode === "live" || (stripeMode === "sandbox" && process.env["PAYMENT_PROVIDER"] === "stripe")
@@ -177,6 +180,9 @@ export default defineConfig(({ mode }) => {
             }
           : {}),
         ...(loadScenario ? { LOAD_SCENARIO: bindings.text(loadScenario) } : {}),
+        ...(sender
+          ? { EMAIL: bindings.sendEmail({ allowedSenderAddresses: [sender] }), MAIL_FROM: bindings.text(sender) }
+          : {}),
         MAIL_MODE: bindings.text(loadScenario === "s8-mail" ? "unavailable" : environment.mail),
         TURNSTILE_HOSTNAME: bindings.text(local ? "example.com" : requiredSetting("TURNSTILE_HOSTNAME")),
         TURNSTILE_SITE_KEY: bindings.text(local ? "" : requiredSetting("TURNSTILE_SITE_KEY")),

@@ -3,6 +3,10 @@ import { afterEach, describe, expect, inject, it, vi } from "vitest";
 import type {} from "../../tests/db/worker-context.ts";
 import { z } from "zod";
 import app from "./index.ts";
+import { eq, sql } from "drizzle-orm";
+import { withDatabase } from "../db/connection.ts";
+import { loginChallenges } from "../db/schema/members.ts";
+import { mailSender } from "./mail.ts";
 import { apiRouter, type ApiBindings } from "./api.ts";
 import { memberCreate } from "./member-create.ts";
 import { outbox } from "../db/schema/settlement.ts";
@@ -128,7 +132,87 @@ it("Turnstile のホスト・操作・不正なトークンを拒み、障害と
   expect(spy).not.toHaveBeenCalled();
 });
 
+const from = "login@example.com";
+function delivery() {
+  const send = vi
+    .fn<(mail: EmailMessage | EmailMessageBuilder) => Promise<EmailSendResult>>()
+    .mockResolvedValue({ messageId: "example" });
+  return { ...bindings, MAIL_MODE: "send", MAIL_FROM: from, EMAIL: { send } };
+}
+
+it("配信の束縛が欠けたら閉じ、宛先とコードは送信の束縛にだけ渡す", async () => {
+  const settings = delivery();
+  for (const invalid of [
+    { ...settings, EMAIL: undefined },
+    { ...settings, MAIL_FROM: "" },
+  ])
+    expect(() => mailSender(invalid)).toThrow("unavailable");
+  const send = mailSender(settings);
+  const log = vi.spyOn(console, "info").mockImplementation(() => {});
+  await send(email, { kind: "login-code", code: "123456" });
+  await send(email, { kind: "login-notice" });
+  await send(email, { kind: "confirmation", id: "example" });
+  const messages = settings.EMAIL.send.mock.calls.map(([mail]) =>
+    z.strictObject({ to: z.literal(email), from: z.literal(from), subject: z.string(), text: z.string() }).parse(mail),
+  );
+  expect(messages).toHaveLength(3);
+  expect(messages[0]?.subject).toContain("ログインコード");
+  expect(messages[0]?.text).toContain("123456");
+  expect(messages[1]?.subject).toContain("ログイン成功");
+  expect(messages[2]?.subject).toContain("購入");
+  expect(JSON.stringify(messages.slice(1))).not.toContain("123456");
+  expect(log).not.toHaveBeenCalled();
+});
+
 describe.skipIf(!workersDb)("workerd から実 DB を使う会員 API", () => {
+  it("コードの配信失敗は503で再送を抑止し、成功通知の失敗ではログインを維持する", async () => {
+    const settings = delivery();
+    const send = settings.EMAIL.send;
+    const failure = new Error("test@example.com cookie-secret");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const issue = (address: string) => {
+      siteverify({ success: true, hostname: "example.com" });
+      return app.fetch(post("/auth/login-codes", { ...codeBody, email: address }), settings);
+    };
+    send.mockRejectedValueOnce(failure);
+    const address = "failed@example.com";
+    const rejected = await issue(address);
+    expect(rejected.headers.get("Retry-After")).toBe("60");
+    await expectProblem(rejected, 503, "unavailable");
+    expect((await issue(address)).status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(1);
+    if (!env.HYPERDRIVE) throw new Error("テスト用 DB が必要です");
+    await withDatabase(env.HYPERDRIVE.connectionString, (db) =>
+      db
+        .update(loginChallenges)
+        .set({ expiresAt: sql`${loginChallenges.expiresAt} - interval '60 seconds'` })
+        .where(eq(loginChallenges.email, address)),
+    );
+    expect((await issue(address)).status).toBe(202);
+    expect((await issue(address)).status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(2);
+    const message = send.mock.calls[1]?.[0];
+    const text = message && "text" in message ? (message.text ?? "") : "";
+    const code = /\d{6}/.exec(text)?.[0];
+    if (!code) throw new Error("コードが届きません");
+    send.mockRejectedValueOnce(failure);
+    const exchange = () =>
+      app.fetch(post("/auth/sessions", { email: address, code }, { Cookie: "session=cookie-secret" }), settings);
+    const session = await exchange();
+    expect(session.status).toBe(204);
+    const cookie = session.headers.get("set-cookie")?.split(";")[0];
+    if (!cookie) throw new Error("セッションがありません");
+    expect((await app.request(origin + "/api/me", { headers: { Cookie: cookie } }, settings)).status).toBe(200);
+    await expectProblem(await exchange(), 401, "invalid_code");
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(info).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([
+      [{ event: "operation_failed", reason: "failure", route: "/api/auth/login-codes", status: 503 }],
+      [{ event: "login_notice_failed" }],
+    ]);
+  });
+
   async function login(address: string) {
     const visit = siteverify({ success: true, hostname: "example.com" });
     const mail = vi.spyOn(console, "info").mockImplementation(() => {});

@@ -5,8 +5,9 @@ import { now } from "../lib/time.ts";
 import type { Database, Transaction } from "./connection.ts";
 import { loginChallenges, sessions, users } from "./schema/members.ts";
 
-const CODE_LIFETIME = 10 * 60_000;
-const RESEND_INTERVAL = 60_000;
+export const CODE_MINUTES = 10;
+const CODE_LIFETIME = CODE_MINUTES * 60_000;
+export const RESEND_SECONDS = 60;
 const ATTEMPTS = 5;
 export const SESSION_SECONDS = 8 * 60 * 60;
 const memberFields = { id: users.id, email: users.email };
@@ -43,7 +44,7 @@ export async function issueCode(db: Database, email: string, secret: string) {
   return db.transaction(async (tx) => {
     const latest = await latestChallenge(tx, email);
     const issuedAt = now();
-    if (latest && latest.expiresAt.getTime() - CODE_LIFETIME + RESEND_INTERVAL > issuedAt.getTime()) return null;
+    if (latest && latest.expiresAt.getTime() - CODE_LIFETIME + RESEND_SECONDS * 1000 > issuedAt.getTime()) return null;
     // 履歴を残さず、前のコードは再発行と同時に失効させる。
     await tx.delete(loginChallenges).where(eq(loginChallenges.email, email));
     const id = randomUUID();
