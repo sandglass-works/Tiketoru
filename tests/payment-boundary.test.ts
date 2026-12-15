@@ -26,7 +26,10 @@ const remoteSettings = {
   TURNSTILE_HOSTNAME: "example.invalid",
 };
 
+const stripeOrigin = "https://example.invalid";
+
 function setRemoteSettings() {
+  vi.stubEnv("STRIPE_RETURN_ORIGIN", stripeOrigin);
   for (const [name, value] of Object.entries(remoteSettings)) vi.stubEnv(name, value);
 }
 
@@ -47,8 +50,38 @@ it.each(["staging", "production"])("%s では必須の設定を束縛に渡し�
   }
 });
 
+it.each([
+  ["production", "mock", "live"],
+  ["staging", "stripe", "sandbox"],
+])("%s の Stripe は鍵の値なしで設定でき、HTTPS の戻り先を必須にする", (mode, provider, stripeMode) => {
+  setRemoteSettings();
+  vi.stubEnv("PAYMENT_PROVIDER", provider);
+  vi.stubEnv("STRIPE_SECRET_KEY", undefined);
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", undefined);
+  expect(configure({ mode }).worker.env).toMatchObject({
+    PAYMENT_PROVIDER: { value: "stripe" },
+    STRIPE_MODE: { value: stripeMode },
+    STRIPE_RETURN_ORIGIN: { value: stripeOrigin },
+  });
+  for (const invalid of [undefined, "", "   ", "not-a-url", "http://example.invalid", "https://test@example.com"]) {
+    vi.stubEnv("STRIPE_RETURN_ORIGIN", invalid);
+    expect(() => configure({ mode })).toThrow("STRIPE_RETURN_ORIGIN");
+  }
+});
+
+it("staging の模擬決済は Stripe の戻り先を省略でき、既存注文用に渡した値は保持する", () => {
+  setRemoteSettings();
+  vi.stubEnv("PAYMENT_PROVIDER", undefined);
+  expect(configure({ mode: "staging" }).worker.env).toMatchObject({
+    PAYMENT_PROVIDER: { value: "mock" },
+    STRIPE_RETURN_ORIGIN: { value: stripeOrigin },
+  });
+  vi.stubEnv("STRIPE_RETURN_ORIGIN", undefined);
+  expect(configure({ mode: "staging" }).worker.env["PAYMENT_PROVIDER"]).toMatchObject({ value: "mock" });
+});
+
 it.each(["development", "test"])("%s はクラウド用の設定がなくても手元の値で動く", (mode) => {
-  for (const name of Object.keys(remoteSettings)) vi.stubEnv(name, undefined);
+  for (const name of [...Object.keys(remoteSettings), "STRIPE_RETURN_ORIGIN"]) vi.stubEnv(name, undefined);
   const { env } = configure({ mode }).worker;
   expect(env["HYPERDRIVE"]).toMatchObject({ id: "local" });
   expect(env["MEMBER_LIMIT"]).toMatchObject({ namespace: "1" });

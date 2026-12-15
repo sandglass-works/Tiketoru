@@ -10,6 +10,13 @@ export interface PaymentBindings {
   MOCK_PAYMENT_OPTIONS?: string;
 }
 
+/** Checkout の戻り先は認証情報を含まない HTTPS のオリジンを使う。 */
+export function stripeReturnOrigin(value: string | undefined): string | undefined {
+  const url = URL.parse(value ?? "");
+  if (url?.protocol !== "https:" || url.username || url.password) return undefined;
+  return url.origin;
+}
+
 export const gateLimits = z.strictObject({
   perSecond: z.int().positive().default(20),
   capacity: z.int().positive().default(5),

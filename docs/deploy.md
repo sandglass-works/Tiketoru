@@ -6,7 +6,7 @@
 
 CI と pre-push はどちらも `pnpm gate` を呼ぶ。`scripts/gate.sh` のレーン A が、次の順で同じ作業場所の生成物を検査する。
 
-1. `pnpm build`（`cf build --mode production`）で Worker と画面をビルドする。この工程にだけ、Hyperdrive の ID に全桁ゼロのダミー、レート制限に検査用の名前空間、Turnstile のホスト名に `example.invalid` を渡す。通常のビルドでは対象環境の値を渡す。
+1. `pnpm build`（`cf build --mode production`）で Worker と画面をビルドする。この工程にだけ、Hyperdrive の ID に全桁ゼロのダミー、レート制限に検査用の名前空間、Turnstile のホスト名に `example.invalid`、Stripe の戻り先に `https://example.invalid` を渡す。通常のビルドでは対象環境の値を渡す。
 2. ビルドが成功したら `pnpm deploy:check`（`cf deploy --prebuilt --dry-run`）で直前の生成物を読む。固定版の CLI で、ログイン・API トークンなしで Worker の束縛と静的ファイルを検査できる。ビルド失敗時には以前の生成物を使わない。
 
 dry-run が検査するのはローカルの生成物まで。実環境の資源の存在、DB への接続、secret の内容は各環境の担当者が確認する。ゲートの生成物にはダミー値が入るので、実環境用には対象の値でビルドし直す。
@@ -26,6 +26,8 @@ dry-run が検査するのはローカルの生成物まで。実環境の資源
 
 `HYPERDRIVE_ID`、`MEMBER_LIMIT_NAMESPACE`、`TURNSTILE_HOSTNAME` はビルド時の必須設定。staging・production では未設定・空文字・空白だけの値で設定の評価が失敗し、エラーに変数名が出る。development・test は手元用の束縛で動く。
 
+本番の新規注文は常に Stripe を使う。staging で Stripe Sandbox を使うときは `PAYMENT_PROVIDER=stripe` を指定する。どちらも Checkout の戻り先 `STRIPE_RETURN_ORIGIN` が必須で、認証情報を含まない HTTPS の URL からオリジンを取り出せないとビルドが止まる。staging で新規注文を模擬決済に戻しても、既存の Stripe 注文の照合・返金には戻り先と鍵を引き続き渡す。`STRIPE_LIMITS` は省略時に[既定の流量枠](design/architecture.md#stripe-checkout)を使う。
+
 ## Worker に渡す secret
 
 次の値は環境ごとに用意し、新しい Worker の版と一緒に `--secrets-file` で渡す。ファイルはリポジトリの管理外に置き、パスだけをリリース担当者の実行環境の `WORKER_SECRETS_FILE` に設定する。
@@ -35,9 +37,10 @@ dry-run が検査するのはローカルの生成物まで。実環境の資源
 | `LOGIN_CODE_SECRET`、`TURNSTILE_SECRET` | ログインコードを保護するランダムな鍵（32文字以上）と、対象ウィジェットの Siteverify 用 secret。 |
 | `ADMISSION_KEYS` | 整理券・入場トークンの署名鍵の配列。先頭に発行用の鍵を置く。 |
 | `TICKET_KEYS`、`GATE_DEVICES` | 発券用の Ed25519 JWK 配列と、入場口の端末・日程・資格情報ハッシュの配列。形式と鍵の切替順は[セキュリティ設計](design/security.md)を参照。 |
+| `STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` | 対象の Stripe 環境に対応する API 鍵と webhook の署名鍵。Worker が実行時に使用し、ゲートのビルドや dry-run は鍵の実値を必要としない。 |
 | `MOCK_WEBHOOK_SECRET` | staging の模擬決済通知の署名鍵。 |
 
-対象の版で Stripe を使う場合は、同じ Stripe 環境の `STRIPE_SECRET_KEY` と `STRIPE_WEBHOOK_SECRET` を用意し、ビルドには戻り先の `STRIPE_RETURN_ORIGIN` を渡す。運営スタッフ認証に Access を使う版では発行者 `STAFF_ACCESS_ISSUER` と対象 `STAFF_ACCESS_AUDIENCE` をビルドに渡し、付与した権限を `STAFF_GRANTS` の secret にする。
+運営スタッフ認証に Access を使う版では発行者 `STAFF_ACCESS_ISSUER` と対象 `STAFF_ACCESS_AUDIENCE` をビルドに渡し、付与した権限を `STAFF_GRANTS` の secret にする。
 
 ## 更新する順番
 
