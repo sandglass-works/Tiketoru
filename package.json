@@ -30,6 +30,7 @@
     "test:db": "VITEST_DB=1 vitest run --project db",
     "test:mutation": "stryker run --mutate",
     "duplicates": "jscpd --fail-on-empty --fail-on-new-clones=0 .",
+    "audit:prod": "pnpm audit --prod --audit-level high",
     "unused": "VITEST_DB=1 knip",
     "guard": "node scripts/public-guard/cli.ts",
     "format": "prettier --write .",

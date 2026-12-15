@@ -82,7 +82,7 @@
 | --- | --- | --- |
 | A | typecheck → lint → build → deploy:check | 型の生成後に lint と build が読み、本番ビルドの生成物で [デプロイの dry-run](deploy.md) を行う |
 | B | browser:install → test | Chromium を用意してから画面を描画する。CI では実 DB のテストも回す |
-| C | format:check → duplicates → unused | 軽い検査を同じレーンで回す |
+| C | format:check → duplicates → unused → audit:prod | ソースの検査と本番依存の監査を同じレーンで回す |
 | D | browser:install → test:shell | ブラウザの通信制限も実プロセスで確かめる。Chromium の準備を B と共有し、テストは並行で回す |
 
 - 最初に Node のメジャー版（`.nvmrc`）を確かめ、git のフックが入れる `GIT_DIR` などを外す。
@@ -92,6 +92,12 @@
 - pre-commit は公開の見張りと lint-staged（`eslint --fix` と prettier）だけ。検査の本体は push の前に回す。
 - 形は `tests/gate.test.ts`、`step` の振る舞いは `tests/gate.shell.test.ts` が固定する。
 - ブラウザのダウンロードは初回と Playwright の対応版が変わった回に行う。
+
+### 依存の更新と監査
+
+- 新しい版の解決では [pnpm の minimumReleaseAge](https://pnpm.io/10.x/settings#minimumreleaseage) で公開から7日（10,080分）待つ。対象は開発用と間接依存を含む。既存の lockfile を凍結して使うインストールでは版を選び直さない。更新 PR では lockfile の差分と公開日も確認する。
+- `pnpm audit:prod` は [pnpm audit](https://pnpm.io/10.x/cli/audit) で本番の直接・間接依存を調べる。high と critical は手元・CI とも失敗にする。該当する依存を更新または取り除き、同じゲートを通す。レジストリの障害で判定できない場合も止め、復旧後に再実行する。
+- 待機と監査の除外は設けない。緊急の修正で待機を短縮する必要が生じたら、対象の版・理由・失効日を明記し、期限切れで落ちる検査と一緒にポリシー変更としてレビューする。
 
 ### 重複と未使用のコード
 

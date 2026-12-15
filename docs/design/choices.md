@@ -38,6 +38,7 @@
 | トークン（JWS） | jose | Workers の Web Crypto 上で入場 Cookie の署名・検証を行い、鍵の ID・用途・会員・期限を照合できる。チケットは同じライブラリで Ed25519 署名を付け、入場口は公開鍵だけで検証する | #3・#30・#35 |
 | 画面 | React・TanStack Router・TanStack Query | 本人ごとに動く画面で SSR の利点が小さい。パスと検索の引数を型で検査し、問い合わせの間隔と再試行を宣言的に書く（[tech-stack.md](tech-stack.md) の2） | #3 |
 | 設定・CLI・開発サーバー | `cf` と Cloudflare Vite plugin | 画面と Worker を1つのプロジェクトで手元の workerd に載せる。Wrangler の設定ファイルを持たない。本番ビルドの生成物を同じ CLI の `cf deploy --prebuilt --dry-run` で再ビルド・認証なしに検査できる | #3・#5・#41 |
+| 依存の更新と監査 | pnpm の `minimumReleaseAge` と `audit --prod --audit-level high` | 公開直後の版を避けるため週次の更新間隔に合わせて7日待ち、既知の重大な問題は凍結した依存も検査する。[障害時の扱い](../testing.md#依存の更新と監査) | #53 |
 | ゲートの所要時間 | Vitest のレポーター・テストのメタデータ・Node の `performance.now()` | ファイルとケースは Vitest の実測を使い、子プロセスだけを別に計時する。端末向けのログの書式に依存しない | #56 |
 | テスト | Vitest・`@cloudflare/vitest-plugin`・Vitest のブラウザモード（Playwright） | 層ごとに同じ道具で回せる。Durable Objects・Queues を手元で再現できる | #3・#8・#17 |
 | チケットの QR 描画 | qrcode.react | API が署名した文字列を会員の端末内で SVG にする。ブラウザ標準の BarcodeDetector は読み取り用 | #37 |
