@@ -42,6 +42,31 @@ describe("skill の形", () => {
   });
 });
 
+describe("PR を出す前の点検（設計メモの出口の側）", () => {
+  const review = () => read(".claude/skills/pr/review.md");
+
+  it("PR の台本が点検の段を持ち、結果を PR 本文の節に書かせる", () => {
+    expect(skillText("pr")).toMatch(/## \d\. 新しく足した処理を点検する[\s\S]*review\.md/);
+    expect(read(".github/pull_request_template.md")).toContain("## 新しく足した処理");
+  });
+
+  it("点検は4つの観点を持ち、サブエージェントに出すのは汎用の置き場に新しい関数が出たときだけ", () => {
+    for (const view of ["中身の形", "docs/design/choices.md", "2箇所", "設計メモからずれていないか"]) {
+      expect(review()).toContain(view);
+    }
+    for (const dir of ["src/lib/", "scripts/lib/", ".claude/hooks/lib/"]) {
+      expect(review()).toContain(`\`${dir}\``);
+      expect(existsSync(join(ROOT, dir))).toBe(true);
+    }
+    expect(review()).toContain("自分の結論");
+  });
+
+  it("字面の重複は jscpd、意味の重複は点検、と分担が書いてある", () => {
+    expect(review()).toMatch(/字面[\s\S]*jscpd/);
+    expect(read("docs/testing.md")).toMatch(/字面[\s\S]*skill `pr`/);
+  });
+});
+
 describe("規約（.claude/rules）", () => {
   const files = trackedTextFiles().map((f) => f.rel);
 

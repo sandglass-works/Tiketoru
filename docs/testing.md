@@ -103,6 +103,8 @@
 
 `pnpm duplicates` は jscpd でソースを比較し、5行かつ50トークン以上の重複のうち、`.jscpd-baseline.json` に無いものを報告する。コメントと空白は比較から外す。基準線を見直すときは `pnpm exec jscpd --update-baseline .` を実行し、指紋の差分をレビューする。
 
+jscpd が拾うのは字面の写しだけ。名前や形を変えた同じ処理、標準機能や既存の依存の自作は拾えないので、PR を出す前に skill `pr` の点検の段（`.claude/skills/pr/review.md`）で見る。
+
 `pnpm unused` は Knip で未使用の export・ファイル・依存を検査し、1件でも見つかれば落とす。実行時の入口は `knip.jsonc` に置く。Vitest の DB 層を有効にしてセットアップまで静的にたどるので、検査に DB 接続は要らない。
 
 `pnpm lint` の `tiketoru/no-any-declaration` は、変数・引数・分割代入の束縛・プロパティ・型別名について、TypeScript が宣言位置で求めた型を調べる。`const value = JSON.parse(text)` のように型が `any` になる場合は、`unknown` で受けて使う前に絞る。
