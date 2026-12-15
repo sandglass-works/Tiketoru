@@ -1,13 +1,37 @@
 /** Compose の片づけ。Git は一時リポジトリ、Docker は fixtures/docker で呼び出しを記録する。 */
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { delimiter, join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
 import { cli, fixture, git, SLOW, wtPath } from "./fixture.ts";
 
 const rows = (...data: unknown[][]) => data.map((row) => JSON.stringify(row)).join("\n");
 
+// 初期コミットだけを使い回す。各ケースの Git 登録・実行記録・作業場所は別々にする。
+let template: ReturnType<typeof fixture>;
+beforeAll(() => {
+  template = fixture();
+  const { main, base } = template;
+  writeFileSync(join(main, "compose.yaml"), "services: {}\n");
+  git(main, "add", "compose.yaml");
+  git(main, "commit", "-qm", "compose");
+  // このテストでは全ての作業場所が空いている。実プロセスとの競合は remove.shell.test.ts で確かめる。
+  writeFileSync(join(base, "lsof"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  return () => rmSync(base, { recursive: true, force: true });
+});
+
 function setup() {
-  const { base, main } = fixture();
+  const base = mkdtempSync(join(template.base, "case-"));
+  const main = join(base, "app");
+  git(base, "clone", "-q", template.main, main);
   const file = join(base, "calls");
   writeFileSync(file, "");
   const calls = () => readFileSync(file, "utf8");
@@ -15,7 +39,7 @@ function setup() {
     calls()
       .split("\n")
       .filter((line) => / (?:compose down|\w+ rm) /.test(line));
-  const env = { WT_DOCKER_LOG: file };
+  const env = { WT_DOCKER_LOG: file, PATH: [template.base, process.env.PATH].join(delimiter) };
   const path = wtPath(main, "12-done");
   return { main, path, env, calls, changes };
 }
@@ -24,9 +48,6 @@ describe("worktree 専用の Docker 資源", SLOW, () => {
   function linked() {
     const test = setup();
     const { main, path } = test;
-    writeFileSync(join(main, "compose.yaml"), "services: {}\n");
-    git(main, "add", "compose.yaml");
-    git(main, "commit", "-qm", "compose");
     git(main, "worktree", "add", "-q", "--detach", path);
     return { ...test, env: { ...test.env, WT_CONTAINERS: rows(["12-done", "abc", path]) } };
   }
@@ -54,8 +75,6 @@ describe("worktree 専用の Docker 資源", SLOW, () => {
 
   it.each(["rm", "prune"])("Docker 停止中でも %s は Git の片づけを続ける", (command) => {
     const { main, path, env } = linked();
-    // 一時リポジトリの origin/main に取り込み済みの detached HEAD にする。
-    if (command === "prune") git(main, "push", "-q", "origin", "main");
     const args = command === "prune" ? ["prune", "--no-fetch"] : ["rm", path];
     const result = cli(main, args, { ...env, WT_DOCKER_OFF: "1" });
     expect(result.stderr).toContain("Docker の分が残った");
@@ -83,7 +102,7 @@ describe("worktree 専用の Docker 資源", SLOW, () => {
 
   it("別リポジトリの worktree をパスで渡しても Git と Compose の両方を残す", () => {
     const { path, env, calls } = linked();
-    expect(cli(fixture().main, ["rm", path], env).status).not.toBe(0);
+    expect(cli(template.main, ["rm", path], env).status).not.toBe(0);
     expect(calls()).toBe("");
     expect(existsSync(path)).toBe(true);
   });

@@ -38,11 +38,11 @@ export function run(
     cwd,
     env: childEnv({
       ...ID,
-      PATH: [join(import.meta.dirname, "fixtures"), process.env.PATH].join(delimiter),
       WT_INSTALL: INSTALL,
       WT_GH: join(import.meta.dirname, "fixture-gh.sh"),
       WT_TEST_PRS: "[]",
       ...extra,
+      PATH: [join(import.meta.dirname, "fixtures"), extra["PATH"] ?? process.env.PATH].join(delimiter),
     }),
     encoding: "utf8",
     timeout: CHILD_TIMEOUT_MS,
