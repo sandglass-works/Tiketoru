@@ -59,6 +59,6 @@ Cloudflare の上で動かす前提で作り、全体を手元で動かして確
 
 対象のファイルを開くと載る。先回りして読まない。
 
-- `web`: 画面（参考にするデザインシステム）
+- `web`: 画面（作り方の決まり・参考にするデザインシステム）
 - `agent-tooling`: フック・権限・skill・Codex への写し
 - `workflows`: GitHub Actions・PR テンプレート
