@@ -12,7 +12,8 @@ developer_instructions = '''
 
 - 「Claude」「エージェント」とあるのは Codex 自身のこと。「エージェントからは〜できない」は Codex にも当てはまる。
 - skill（「skill `start`」など）は `.agents/skills` に Codex の skill として載っている。名前が出たら、その SKILL.md を開いて従う。
-- 画面確認は作業場所のプロジェクトの `playwright` を使う。接続はその worktree で開き直し、割当ポートだけを見る。
+- 画面確認は作業場所のプロジェクトの `playwright` を使う。接続はその worktree で開き直し、割当ポートだけを見る。ただし `codex exec` などの sandbox の中では Chromium の起動が拒まれるので、次に従う:
+  sandbox の中では、ブラウザ（Playwright の Chromium・Firefox・WebKit、Safari、`open`）と HTTP サーバーを起動しない。起動が拒まれても別のブラウザで試さず、sandbox の外で動かす権限も求めない（落ちるたびに OS のクラッシュの画面が人の作業の前面に出る。headless でも出る）。画面確認・E2E・撮影は呼び出し元が sandbox の外で行うので、報告には「ブラウザ確認: 未実施」と書く。
 - Claude Code の道具の読み替え:
   - サブエージェント（skill `delegate` の「Claude のサブエージェント」）→ Codex のサブエージェント。使えなければ自分で調べる。
   - 裏で立てるコマンド（dev サーバーなど）は、終わったら自分が立てた分だけ PID で止める。
