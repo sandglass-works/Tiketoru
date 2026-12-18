@@ -39,7 +39,8 @@ export async function enqueueReview(env: ApiBindings) {
 
 /** @public 本番の Worker が公開する入口と DO。 */
 export default {
-  fetch(request: Request, env: ApiBindings, ctx: ExecutionContext) {
+  // 戻り値は推論に任せない。cf は exports の型をこの入口を読む cloudflare.config.ts から作るため、TypeScript 7 では循環になる（#85）。
+  fetch(request: Request, env: ApiBindings, ctx: ExecutionContext): Response | Promise<Response> {
     return app.fetch(
       request,
       {
