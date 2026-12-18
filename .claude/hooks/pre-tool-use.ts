@@ -108,7 +108,8 @@ async function respond(input: HookInput): Promise<string | undefined> {
     const checklist = ctx.commands
       ? (await import("./verify-before-pr.ts")).prChecklist(ctx.commands, input.session_id)
       : undefined;
-    context = [rules, checklist].filter(Boolean).join("\n\n") || undefined;
+    const memory = (await import("./memory-placement.ts")).memoryPlacement(ctx.tool, ctx.toolInput, ctx.commands);
+    context = [memory, rules, checklist].filter(Boolean).join("\n\n") || undefined;
   } catch {
     return undefined;
   }

@@ -43,6 +43,13 @@ describe("入口（run.sh → pre-tool-use.ts）", () => {
     expect(out?.permissionDecision).toBeUndefined();
   });
 
+  it("メモリへ書くときは置き場の確かめを載せる（許可は返さない）", () => {
+    const file = `${tmpdir()}/u/.claude/projects/-r/memory/a.md`;
+    const out = hookOutput(runHook({ tool_name: "Write", tool_input: { file_path: file }, cwd: ROOT }).stdout);
+    expect(out.hookSpecificOutput?.additionalContext).toContain("置き場を確かめる");
+    expect(out.hookSpecificOutput?.permissionDecision).toBeUndefined();
+  });
+
   it("当たらないパスでは黙る", () => {
     expect(runHook({ tool_name: "Write", tool_input: { file_path: `${ROOT}/README.md` }, cwd: ROOT }).stdout).toBe("");
   });

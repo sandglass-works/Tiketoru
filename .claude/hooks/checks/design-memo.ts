@@ -5,7 +5,7 @@
  * どれも後から戻すのが高くつくので、issue に設計メモ（`## 設計メモ`）を書いて人の承認を取ってから作る（skill `start`）。
  * 手順書に書くだけだと読み飛ばせるので、PR を作る口で機械的に止める。
  *
- * 線（ここが1箇所で持つ。仕様 design-gate の D5・D6。決めた記録は docs/design/choices.md）:
+ * 線（ここが1箇所で持つ。決めた記録は docs/design/choices.md）:
  *   - 依存: 差分の package.json で、dependencies・devDependencies・optionalDependencies・peerDependencies の名前が増えた
  *   - テーブル: `.sql` の追加行に `CREATE TABLE`、または `src/` の `.ts`（テストを除く）の追加行に Drizzle の `pgTable(`
  *   - 層: 比べる先に無かった `src/` 直下のディレクトリができた
