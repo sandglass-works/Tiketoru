@@ -89,3 +89,18 @@ describe("Claude Code だけの道具名の読み替え", () => {
     if (new RegExp(`\`${name}\``).test(texts)) expect(config).toContain(`\`${name}\``);
   });
 });
+
+describe("sandbox の中の Codex にブラウザを起動させない", () => {
+  /** 依頼の先頭に付ける文の真実源は skill `delegate` の text のブロック。読み替えにも同じ文を置く（毎ターン読まれるため）。 */
+  const sentence = /```text\n(.+)\n```/.exec(read(".claude/skills/delegate/SKILL.md"))?.[1];
+
+  it("skill delegate に依頼の先頭に付ける文がある", () => {
+    expect(sentence).toContain("別のブラウザで試さず");
+    expect(sentence).toContain("ブラウザ確認: 未実施");
+  });
+
+  it(".codex/config.toml の読み替えに同じ文がある", () => {
+    if (sentence === undefined) throw new Error("skill delegate に text のブロックが無い");
+    expect(read(".codex/config.toml")).toContain(sentence);
+  });
+});
