@@ -16,6 +16,7 @@ import { PORT_FILE } from "./layout.ts";
 
 export const CLI = join(REPO_ROOT, "scripts/worktree/cli.ts");
 export const POST_MERGE = join(REPO_ROOT, ".husky/post-merge");
+export const POST_REWRITE = join(REPO_ROOT, ".husky/post-rewrite");
 const ID = {
   GIT_AUTHOR_NAME: "t",
   GIT_AUTHOR_EMAIL: "test@example.com",

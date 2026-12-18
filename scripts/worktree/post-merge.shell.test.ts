@@ -1,8 +1,8 @@
-/** worktree のpull の後の片づけ（.husky/post-merge）。一時リポジトリは fixture.ts。 */
+/** worktree のpull の後の片づけ（.husky/post-merge と、rebase の pull の .husky/post-rewrite）。一時リポジトリは fixture.ts。 */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { create, fixture, POST_MERGE, run, SLOW } from "./fixture.ts";
+import { create, fixture, git, POST_MERGE, POST_REWRITE, run, SLOW } from "./fixture.ts";
 
 describe("pull の後の片づけ（.husky/post-merge）", SLOW, () => {
   const hook = (cwd: string, extra: Record<string, string> = {}) =>
@@ -49,5 +49,64 @@ describe("pull の後の片づけ（.husky/post-merge）", SLOW, () => {
     writeFileSync(shell, '#!/bin/sh\nexport GH_CONFIG_DIR=from-user-shell\nexec /bin/sh "$@"\n', { mode: 0o755 });
     expect(hook(main, { SHELL: shell }).status).toBe(0);
     expect(await waitFor(main, "gh=")).toContain("gh=from-user-shell");
+  });
+
+  describe("rebase の pull（.husky/post-rewrite）", () => {
+    /** husky の呼び方（`sh -e <フック>`）を真似た入口を、渡したフックの分だけ置く。 */
+    function hooksDir(base: string, names: readonly string[]) {
+      const dir = join(base, "hooks");
+      mkdirSync(dir, { recursive: true });
+      for (const name of names) {
+        const target = name === "post-merge" ? POST_MERGE : POST_REWRITE;
+        writeFileSync(join(dir, name), `#!/bin/sh\nexec sh -e "${target}" "$@"\n`, { mode: 0o755 });
+      }
+      return dir;
+    }
+
+    /** 本体に push していないコミットを1つ置き、origin に別のコミットを足す（rebase の pull が早送りにならない形）。 */
+    function divergedMain() {
+      const { base, main } = fixture();
+      const other = join(base, "other");
+      git(base, "clone", "-q", join(base, "origin.git"), other);
+      writeFileSync(join(other, "b.txt"), "b\n");
+      git(other, "add", ".");
+      git(other, "commit", "-q", "-m", "upstream");
+      git(other, "push", "-q", "origin", "main");
+      writeFileSync(join(main, "a.txt"), "a\n");
+      git(main, "add", "a.txt");
+      git(main, "commit", "-q", "-m", "local");
+      fakePrune(main, "echo prune-ran\n");
+      return { base, main };
+    }
+
+    const pullRebase = (main: string, dir: string) =>
+      run(main, "git", ["-c", `core.hooksPath=${dir}`, "-c", "pull.rebase=true", "pull", "-q"], {
+        CI: "",
+        SKIP_WT_PRUNE: "",
+      });
+
+    it("手元にコミットがあると、rebase の pull では post-merge が呼ばれない（post-rewrite が要る理由）", async () => {
+      const { base, main } = divergedMain();
+      expect(pullRebase(main, hooksDir(base, ["post-merge"])).status).toBe(0);
+      await new Promise((r) => setTimeout(r, 500));
+      expect(existsSync(log(main))).toBe(false);
+    });
+
+    it("post-rewrite を置けば、rebase の pull でも片づけが走る", async () => {
+      const { base, main } = divergedMain();
+      expect(pullRebase(main, hooksDir(base, ["post-merge", "post-rewrite"])).status).toBe(0);
+      expect(await waitFor(main, "prune-ran")).toContain("prune-ran");
+    });
+
+    it("amend と worktree の中では何もしない", () => {
+      const { main } = fixture();
+      fakePrune(main, "echo ran\n");
+      const path = create(main, "chore-31-in");
+      const rewrite = (cwd: string, kind: string) =>
+        run(cwd, "sh", ["-e", POST_REWRITE, kind], { CI: "", SKIP_WT_PRUNE: "" });
+      expect(rewrite(main, "amend").status).toBe(0);
+      expect(rewrite(path, "rebase").status).toBe(0);
+      expect(existsSync(log(main))).toBe(false);
+    });
   });
 });

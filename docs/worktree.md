@@ -80,7 +80,7 @@ detached HEAD の worktree は、HEAD が `origin/main` に取り込み済みな
 
 ### 自動で片づけるタイミング
 
-Docker 資源とマージ済みの片づけは、必ず通る操作に相乗りさせる。新しいブランチを作る直前（`wt:new`）と、本体での pull の後（`.husky/post-merge`。裏で走らせて pull はすぐ返し、経過は `.git/wt-prune.log`）。定期実行にはしない（寝ている間は動かず、起きている間は作業の最中に消しに来る）。1回だけ飛ばすなら `SKIP_WT_PRUNE=1 git pull`。
+Docker 資源とマージ済みの片づけは、必ず通る操作に相乗りさせる。新しいブランチを作る直前（`wt:new`）と、本体での pull の後（`.husky/post-merge`。裏で走らせて pull はすぐ返し、経過は `.git/wt-prune.log`）。rebase の pull（`pull.rebase=true`・エディタの「プル（リベース）」）では、本体に push していないコミットがあると git が post-merge を呼ばないので、`.husky/post-rewrite` が引数 `rebase` のときだけ post-merge へ渡す。定期実行にはしない（寝ている間は動かず、起きている間は作業の最中に消しに来る）。1回だけ飛ばすなら `SKIP_WT_PRUNE=1 git pull`。
 
 **片づかないとき:** `.git/wt-prune.log` か `pnpm wt:prune --dry-run` の「残す」の理由を読む。PID が出ていれば、そのプロセス（開いたままのシェルなど）を閉じる。追跡外のファイルが出ていれば、要らないと確かめてから消すか、生成物なら `.gitignore` に足す。
 
