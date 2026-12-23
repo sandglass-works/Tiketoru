@@ -115,6 +115,9 @@ export default defineConfig(({ mode }) => {
     worker: {
       name: workerName,
       compatibilityDate: "2026-12-08",
+      // どの環境も、出しただけでは外から開けない。公開するときに開ける入口は docs/deploy.md「公開の入口」。
+      workersDev: false,
+      previewUrls: false,
       ...(environment.mockPayment
         ? {
             entrypoint: loadTest ? loadEntry : ops ? opsEntry : mockEntry,

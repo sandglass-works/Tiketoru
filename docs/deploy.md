@@ -50,6 +50,15 @@ dry-run が検査するのはローカルの生成物まで。実環境の資源
 
 運営スタッフ認証に Access を使う版では発行者 `STAFF_ACCESS_ISSUER` と対象 `STAFF_ACCESS_AUDIENCE` をビルドに渡し、付与した権限を `STAFF_GRANTS` の secret にする。
 
+## 公開の入口
+
+`cloudflare.config.ts` はどの環境でも `workersDev` と `previewUrls` を無効にしてあり、デプロイしただけでは URL が付かない。公開するときは、次のどちらか1つだけを開ける。
+
+- **独自ドメイン**: `domains` に書く。`workersDev` は無効のままにする。`workers.dev` にはゾーンの WAF とレート制限の規則が掛からず、開けておくと迂回路になる。
+- **`workers.dev`**: 独自ドメインを使わないときだけ `workersDev: true` にする。`previewUrls` は無効のままにする。
+
+staging は模擬決済を持つので、どちらで開けるときも先に Worker 全体を [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) で保護する。外から届く決済の通知（`/api/webhooks/payments/`）も Access に止められるので、Stripe Sandbox をつなぐ前に通し方を決める。
+
 ## 更新する順番
 
 1. **販売時間帯を避ける。** 更新時に Durable Objects のインスタンスが作り直され、処理中の要求が失敗しうる。クラスの削除・改名は他の変更と分けて単独で出す。削除対象のストレージと改名元・先の対応を事前に確認する。削除したストレージは旧 Worker に切り戻しても復元できない。
