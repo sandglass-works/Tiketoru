@@ -48,6 +48,11 @@ function setRemoteSettings() {
 
 afterEach(() => vi.unstubAllEnvs());
 
+it.each(["development", "test", "staging", "production"])("%s では既定の公開の入口を閉じる", (mode) => {
+  setRemoteSettings();
+  expect(configure({ mode }).worker).toMatchObject({ workersDev: false, previewUrls: false });
+});
+
 it("本番だけ送信元を検査し、同じアドレスからの送信だけを許す", () => {
   setRemoteSettings();
   expect(configure({ mode: "production" }).worker.env).toMatchObject({
